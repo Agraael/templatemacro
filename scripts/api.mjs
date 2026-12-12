@@ -1,6 +1,8 @@
 import { MODULE } from "./constants.mjs";
 import { registerCallback, unregisterCallbacks } from "./templatemacro.mjs";
 import { cellOccludedByTerrain, getTemplateElevationBand, isInElevationBand, isInsideInnerCircle, isTemplateElevationGated } from "./elevation-cull.mjs";
+import { shouldUseCustomRender } from "./patternFill.mjs";
+import { isTmfxActive, tmfxHasEffect } from "./tmfx-compat.mjs";
 
 const _occupiedCache = new Map();
 for (const hook of ["canvasReady", "canvasTearDown", "updateScene", "createMeasuredTemplate", "updateMeasuredTemplate", "deleteMeasuredTemplate"])
@@ -260,7 +262,7 @@ export function getTemplatesAtPoint(x, y)
         if (gated && band && cellOccludedByTerrain(x, y, band.base, band.range))
             continue;
         // Effective colours: custom-render zones use their own line/fill flags, others use the native doc colours.
-        const custom = !!tf.useCustomRender;
+        const custom = shouldUseCustomRender(templateDoc);
         out.push({
             id: templateDoc.id,
             label: _zoneLabel(templateDoc),
@@ -425,7 +427,8 @@ export async function placeZone(options = {}, hooks = {})
                         }
                     }
                 }, { [MODULE]: { fireCreated: true } });
-                await template.update({ "flags.tokenmagic.templateData.opacity": 0 });
+                if (isTmfxActive() && shouldUseCustomRender(template) && !tmfxHasEffect(template))
+                    await template.update({ "flags.tokenmagic.templateData.opacity": 0 });
             }
         }
         catch (e)

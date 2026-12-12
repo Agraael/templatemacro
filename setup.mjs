@@ -29,6 +29,7 @@ import {
 } from "./scripts/hooks.mjs";
 import { callMacro, registerCallback, unregisterCallbacks } from "./scripts/templatemacro.mjs";
 import { registerPatternFillHooks, FILL_TYPES } from "./scripts/patternFill.mjs";
+import { registerTmfxCompat } from "./scripts/tmfx-compat.mjs";
 import { setupThtRulerOverlay } from "./scripts/tht-ruler-overlay.mjs";
 import { registerDragElevation, setPreviewElevationBase } from "./scripts/drag-elevation.mjs";
 import { checkModuleUpdate } from "./scripts/version-check.mjs";
@@ -111,6 +112,7 @@ Hooks.once("init", () => {
 
   registerLibraryHooks();
   registerDragElevation();
+  registerTmfxCompat();
 });
 
 Hooks.once("setup", () => {

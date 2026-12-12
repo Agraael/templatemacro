@@ -1,6 +1,7 @@
 /* global FormApplication, Dialog, foundry, game, CONFIG, Hooks */
 import { MODULE } from "../constants.mjs";
 import { openEntryGraphicsConfig } from "./graphics-config.mjs";
+import { isTmfxActive, tmfxPresetExists, wrapMethod } from "../tmfx-compat.mjs";
 
 const PROTECTED_KINDS = {
   danger: { label: "Dangerous Zone", color: "#c44", icon: "fa-radiation" },
@@ -318,9 +319,12 @@ export function applyEntryToTemplateData(doc, entry) {
     update.flags[MODULE].flatMovementPenalty = g.flatMovementPenalty ?? true;
   }
 
-  if (g.useCustomRender) {
+  if (isTmfxActive()) {
+    const effectPreset = _entryEffectPreset(g);
+    if (typeof g.tmfxOpacity === "number") update.flags[MODULE].tmfxOpacity = g.tmfxOpacity;
     update.flags.tokenmagic = update.flags.tokenmagic ?? {};
-    update.flags.tokenmagic.templateData = { ...(update.flags.tokenmagic.templateData ?? {}), opacity: 0 };
+    const opacity = g.useCustomRender && !effectPreset ? 0 : (g.tmfxOpacity ?? 1);
+    update.flags.tokenmagic.templateData = { ...(update.flags.tokenmagic.templateData ?? {}), opacity };
   }
 
   if (_elevTool.aware) {
@@ -341,11 +345,37 @@ export function applyEntryToTemplateData(doc, entry) {
   doc.updateSource(update);
 }
 
+function _activeEntry() {
+  const id = getActiveEntryId();
+  if (!id) return null;
+  return getLibrary().find(entry => entry.id === id) ?? getSpawnLibrary().find(entry => entry.id === id) ?? null;
+}
+
+function _entryEffectPreset(graphicsState) {
+  const preset = graphicsState?.tmfxPreset;
+  if (!isTmfxActive() || !tmfxPresetExists(preset)) return null;
+  return preset;
+}
+
+function _handEntryEffectToTokenMagic(doc) {
+  const graphicsState = _activeEntry()?.graphicsState;
+  const preset = _entryEffectPreset(graphicsState);
+  if (!preset || doc.flags?.tokenmagic?.options) return;
+  const options = { tmfxPreset: preset, tmfxTextureAlpha: graphicsState.tmfxOpacity ?? 1 };
+  if (graphicsState.tmfxTint) options.tmfxTint = graphicsState.tmfxTint;
+  doc.updateSource({ flags: { tokenmagic: { options } } });
+}
+
 export function registerLibraryHooks() {
+  if (isTmfxActive()) {
+    wrapMethod("foundry.documents.MeasuredTemplateDocument.prototype._preCreate", function (wrapped, data, options, user) {
+      _handEntryEffectToTokenMagic(this);
+      return wrapped(data, options, user);
+    });
+  }
+
   Hooks.on("preCreateMeasuredTemplate", (doc, _data, _options, _userId) => {
-    const id = getActiveEntryId();
-    if (!id) return;
-    const entry = getLibrary().find(e => e.id === id) ?? getSpawnLibrary().find(e => e.id === id);
+    const entry = _activeEntry();
     if (!entry) return;
     applyEntryToTemplateData(doc, entry);
   });

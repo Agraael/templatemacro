@@ -1,543 +1,462 @@
 <div class="tmac-graphics-root">
   {{#if showEntryHeader}}
   <div class="tmac-entry-header">
-    <div class="form-group tmac-row">
+    <div class="form-group">
       <label>Name</label>
-      <input type="text" name="entryName" value="{{state.entryName}}">
+      <div class="form-fields"><input type="text" name="entryName" value="{{state.entryName}}"></div>
     </div>
-    <div class="form-group tmac-row">
+    <div class="form-group">
       <label>Icon</label>
-      <input type="text" name="entryIcon" value="{{state.entryIcon}}" placeholder="fa-radiation or modules/.../icon.svg">
-      <button type="button" class="tmac-entry-pick-icon" title="Browse"><i class="fa-solid fa-file-import"></i></button>
-      <button type="button" class="tmac-entry-copy-id" data-entry-id="{{entryId}}" title="Copy ID: {{entryId}}"><i class="fa-solid fa-passport"></i></button>
+      <div class="form-fields">
+        <input type="text" name="entryIcon" value="{{state.entryIcon}}" placeholder="fa-radiation or modules/.../icon.svg">
+        <button type="button" class="tmac-entry-pick-icon tmac-icon-btn" data-tooltip="Browse"><i class="fa-solid fa-file-import"></i></button>
+        <button type="button" class="tmac-entry-copy-id tmac-icon-btn" data-entry-id="{{entryId}}" data-tooltip="Copy ID: {{entryId}}"><i class="fa-solid fa-passport"></i></button>
+      </div>
     </div>
   </div>
   {{/if}}
-  <div class="tmac-mode-banner {{#if state.useCustomRender}}on{{/if}}">
-    <label>
-      <input type="checkbox" name="useCustomRender" {{#if state.useCustomRender}}checked{{/if}}>
-      <i class="fa-solid fa-wand-magic-sparkles"></i>
-      TemplateMacro Advanced Mode
-    </label>
-    <p class="hint">Enables the full templateMacro feature set: dashed/animated borders, color and texture animation, inner-circle hole, elevation-aware cell culling.</p>
-  </div>
-  <div class="tmac-config-body">
-    <nav class="tmac-vertical-tabs">
-      {{#if showTemplate}}
-      <a data-tmac-tab="template"><i class="fa-solid fa-shapes"></i><span>Template</span></a>
-      {{/if}}
-      <a data-tmac-tab="geometry" class="{{#unless state.useCustomRender}}tmac-tab-inactive{{/unless}}" title="{{#unless state.useCustomRender}}Only applied when Advanced Mode is enabled{{/unless}}"><i class="fa-solid fa-ruler-combined"></i><span>Geometry</span></a>
-      <a data-tmac-tab="border" class="{{#unless state.useCustomRender}}tmac-tab-inactive{{/unless}}" title="{{#unless state.useCustomRender}}Only applied when Advanced Mode is enabled{{/unless}}"><i class="fa-solid fa-border-all"></i><span>Border</span></a>
-      <a data-tmac-tab="fill" class="{{#unless state.useCustomRender}}tmac-tab-inactive{{/unless}}" title="{{#unless state.useCustomRender}}Only applied when Advanced Mode is enabled{{/unless}}"><i class="fa-solid fa-fill-drip"></i><span>Fill</span></a>
-      <a data-tmac-tab="label"><i class="fa-solid fa-font"></i><span>Label</span></a>
-      <a data-tmac-tab="misc"><i class="fa-solid fa-layer-group"></i><span>Misc</span></a>
-      {{#if showMacros}}
-      <a data-tmac-tab="macros"><i class="fa-solid fa-code"></i><span>Macros</span></a>
-      {{/if}}
-    </nav>
 
-    <div class="tmac-tab-content">
+  <label class="tmac-mode-switch {{#if state.useCustomRender}}on{{/if}}">
+    <input type="checkbox" name="useCustomRender" {{#if state.useCustomRender}}checked{{/if}}>
+    <i class="fa-solid fa-wand-magic-sparkles"></i>
+    <span class="tmac-mode-title">Advanced Mode</span>
+    <span class="tmac-mode-hint">{{#if state.useCustomRender}}Template Macro draws this template{{else}}Foundry draws this template{{/if}}</span>
+  </label>
 
-      {{#if showTemplate}}
-      <section data-tmac-pane="template">
-        <div class="form-group tmac-row">
+  <nav class="tmac-vertical-tabs">
+    {{#if showTemplate}}<a data-tmac-tab="template"><i class="fa-solid fa-shapes"></i><span>Template</span></a>{{/if}}
+    <a data-tmac-tab="border" class="{{#unless state.useCustomRender}}tmac-tab-off{{/unless}}"><i class="fa-solid fa-border-all"></i><span>Border</span>{{#unless state.useCustomRender}}<i class="fa-solid fa-moon tmac-tab-off-mark"></i>{{/unless}}</a>
+    <a data-tmac-tab="fill" class="{{#unless state.useCustomRender}}tmac-tab-off{{/unless}}"><i class="fa-solid fa-fill-drip"></i><span>Fill</span>{{#unless state.useCustomRender}}<i class="fa-solid fa-moon tmac-tab-off-mark"></i>{{/unless}}</a>
+    {{#if showEffects}}<a data-tmac-tab="effects"><i class="fa-solid fa-fire"></i><span>Effects</span>{{#if tmfx.active}}<i class="fa-solid fa-circle tmac-tab-dot"></i>{{/if}}</a>{{/if}}
+    <a data-tmac-tab="label"><i class="fa-solid fa-font"></i><span>Label</span></a>
+    <a data-tmac-tab="rules"><i class="fa-solid fa-scale-balanced"></i><span>Rules</span></a>
+    {{#if showMacros}}<a data-tmac-tab="macros"><i class="fa-solid fa-code"></i><span>Macros</span>{{#if actionRows.length}}<span class="tmac-tab-count">{{actionRows.length}}</span>{{/if}}</a>{{/if}}
+  </nav>
+
+  <div class="tmac-tab-content">
+
+    {{#if showTemplate}}
+    <section data-tmac-pane="template">
+      <fieldset class="tmac-group">
+        <legend>Shape</legend>
+        <div class="form-group">
           <label>Type</label>
-          <select name="t">
-            {{#each templateTypes}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
-          </select>
-          <label class="tmac-inline-label">Hidden</label>
-          <input type="checkbox" name="hidden" {{#if state.hidden}}checked{{/if}}>
+          <div class="form-fields">
+            <select name="t">{{#each templateTypes}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+          </div>
         </div>
-
-        <div class="form-group tmac-row">
-          <label>Position</label>
-          <input type="number" name="x" value="{{state.x}}" step="1" class="tmac-num">
-          <span class="tmac-unit">X</span>
-          <input type="number" name="y" value="{{state.y}}" step="1" class="tmac-num">
-          <span class="tmac-unit">Y</span>
-        </div>
-
-        <div class="form-group tmac-row">
-          <label>Elevation</label>
-          <input type="number" name="elevation" value="{{state.elevation}}" step="1" class="tmac-num">
-          <label class="tmac-inline-label">Sort</label>
-          <input type="number" name="sort" value="{{state.sort}}" step="1" class="tmac-num">
-        </div>
-
-        <div class="form-group tmac-row">
-          <label>Direction</label>
-          <input type="number" name="direction" value="{{state.direction}}" step="any" class="tmac-num tmac-num-wide">
-          <span class="tmac-unit">deg</span>
-          <label class="tmac-inline-label">Angle</label>
-          <input type="number" name="angle" value="{{state.angle}}" step="1" class="tmac-num">
-          <span class="tmac-unit">deg</span>
-        </div>
-
-        <div class="form-group tmac-row">
+        <div class="form-group">
           <label>Distance</label>
-          <input type="number" name="distance" value="{{state.distance}}" step="any" class="tmac-num tmac-num-wide">
-          <span class="tmac-unit">gu</span>
-          <label class="tmac-inline-label">Width</label>
-          <input type="number" name="width" value="{{state.width}}" step="any" class="tmac-num">
-          <span class="tmac-unit">gu</span>
-        </div>
-
-        {{#unless state.useCustomRender}}
-          <div class="form-group tmac-row">
-            <label>Border</label>
-            <color-picker name="borderColorNative" value="{{state.borderColorNative}}"></color-picker>
+          <div class="form-fields tmac-pair">
+            <input type="number" name="distance" value="{{state.distance}}" step="any"><span class="tmac-unit">gu</span>
+            {{#if isCone}}<span class="tmac-affix">Angle</span><input type="number" name="angle" value="{{state.angle}}" step="1"><span class="tmac-unit">°</span>{{/if}}
+            {{#if isRay}}<span class="tmac-affix">Width</span><input type="number" name="width" value="{{state.width}}" step="any"><span class="tmac-unit">gu</span>{{/if}}
           </div>
-          <div class="form-group tmac-row">
-            <label>Fill</label>
-            <color-picker name="fillColorNative" value="{{state.fillColorNative}}"></color-picker>
-            <label class="tmac-inline-label">Opacity</label>
-            <input type="number" name="fillOpacity" value="{{state.fillOpacity}}" min="0" max="1" step="0.05" class="tmac-num">
-          </div>
-          <div class="form-group">
-            <label>Fill Texture</label>
-            <div class="form-fields">
-              <input type="text" name="textureNative" value="{{state.textureNative}}" placeholder="path/to/file.ext">
-              <button type="button" class="tmac-file-pick" data-target="textureNative" title="Browse">
-                <i class="fa-solid fa-file-import"></i>
-              </button>
-            </div>
-          </div>
-        {{/unless}}
-
-        {{#if hasTokenMagic}}
-        <div class="form-group tmac-row">
-          <label>Special Effect</label>
-          <select name="tmfxPreset">
-            {{#each tmfxPresetOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
-          </select>
         </div>
-        <div class="form-group tmac-row">
-          <label>Effect Tint</label>
-          <color-picker name="tmfxTint" value="{{state.tmfxTint}}"></color-picker>
+        <div class="form-group">
+          <label>Direction</label>
+          <div class="form-fields tmac-pair">
+            <input type="number" name="direction" value="{{directionShown}}" step="any"><span class="tmac-unit">°</span>
+          </div>
         </div>
-        {{/if}}
+      </fieldset>
 
+      <fieldset class="tmac-group">
+        <legend>Placement</legend>
+        <div class="form-group">
+          <label>Position</label>
+          <div class="form-fields tmac-pair">
+            <input type="number" name="x" value="{{state.x}}" step="1"><span class="tmac-unit">x</span>
+            <span class="tmac-affix"></span><input type="number" name="y" value="{{state.y}}" step="1"><span class="tmac-unit">y</span>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Elevation</label>
+          <div class="form-fields tmac-pair">
+            <input type="number" name="elevation" value="{{state.elevation}}" step="1"><span class="tmac-unit">gu</span>
+            <span class="tmac-affix">Sort</span><input type="number" name="sort" value="{{state.sort}}" step="1"><span class="tmac-unit"></span>
+          </div>
+        </div>
         <div class="form-group">
           <label>Attached To</label>
-          <select name="attachedTokenId">
-            {{#each tokenOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
-          </select>
-          <p class="hint">Token this template follows.</p>
-        </div>
-      </section>
-      {{/if}}
-
-      <section data-tmac-pane="geometry">
-        <div class="form-group">
-          <label>Radius Offset <span class="units">(px)</span></label>
           <div class="form-fields">
-            <input type="number" name="radiusOffset" value="{{state.radiusOffset}}" step="1">
+            <select name="attachedTokenId">{{#each tokenOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
           </div>
-          <p class="hint">Expand or contract the visual outline. Positive grows, negative shrinks.</p>
         </div>
-      </section>
-
-      <section data-tmac-pane="border">
         <div class="form-group">
-          <label>Line Type</label>
-          <select name="lineType">
-            {{#each lineTypes}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
-          </select>
+          <label>Hidden</label>
+          <div class="form-fields"><input type="checkbox" name="hidden" {{#if state.hidden}}checked{{/if}}></div>
         </div>
+      </fieldset>
 
-        {{#if hasLine}}
-          <div class="form-group">
-            <label>Line Width <span class="units">(px)</span></label>
-            <div class="form-fields">
-              <input type="number" name="lineWidth" value="{{state.lineWidth}}" min="0.5" step="0.5">
-            </div>
-          </div>
-
-          {{#unless lineAnimationOn}}
-            <div class="form-group">
-              <label>Line Color</label>
-              <div class="form-fields">
-                <color-picker name="lineColor" value="{{state.lineColor}}"></color-picker>
-                <button type="button" class="tmac-anim-toggle" data-tmac-toggle-anim="line" title="Enable color animation">
-                  <i class="fa-solid fa-wand-magic-sparkles"></i>
-                </button>
-              </div>
-            </div>
-            <div class="form-group">
-              <label>Line Opacity</label>
-              <range-picker name="lineOpacity" value="{{state.lineOpacity}}" min="0" max="1" step="0.05"></range-picker>
-            </div>
-          {{/unless}}
-
-          {{#if lineAnimationOn}}
-            <fieldset class="tmac-anim-editor">
-              <legend>
-                Line Color Animation
-                <button type="button" class="tmac-anim-toggle on" data-tmac-toggle-anim="line" title="Disable animation">
-                  <i class="fa-solid fa-xmark"></i>
-                </button>
-              </legend>
-              <div class="tmac-anim-preview" data-tmac-anim="line"></div>
-            </fieldset>
-          {{/if}}
-
-          {{#if isDashed}}
-            <div class="form-group">
-              <label>Dash Config <span class="units">(px)</span></label>
-              <div class="form-fields">
-                <input type="number" name="lineDashSize" value="{{state.lineDashSize}}" min="1" step="1" placeholder="dash">
-                <input type="number" name="lineGapSize" value="{{state.lineGapSize}}" min="1" step="1" placeholder="gap">
-              </div>
-            </div>
-            <div class="form-group">
-              <label>Dash Scroll Speed <span class="units">(px/s)</span></label>
-              <div class="form-fields">
-                <input type="number" name="lineDashOffsetAnimation" value="{{state.lineDashOffsetAnimation}}" step="1">
-              </div>
-              <p class="hint">Positive scrolls forward, negative reverses.</p>
-            </div>
-          {{/if}}
-        {{/if}}
-      </section>
-
-      <section data-tmac-pane="fill">
+      {{#unless state.useCustomRender}}
+      <fieldset class="tmac-group">
+        <legend>Look</legend>
         <div class="form-group">
-          <label>Fill Type</label>
-          <select name="fillType">
-            {{#each fillTypes}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
-          </select>
+          <label>Border</label>
+          <div class="form-fields"><color-picker name="borderColorNative" value="{{state.borderColorNative}}"></color-picker></div>
         </div>
-
-        {{#unless fillAnimationOn}}
-          <div class="form-group">
-            <label>Fill Color</label>
-            <div class="form-fields">
-              <color-picker name="fillColor" value="{{state.fillColor}}"></color-picker>
-              <button type="button" class="tmac-anim-toggle" data-tmac-toggle-anim="fill" title="Enable color animation">
-                <i class="fa-solid fa-wand-magic-sparkles"></i>
-              </button>
-            </div>
-          </div>
-          <div class="form-group">
-            <label>Fill Opacity</label>
-            <range-picker name="fillOpacity" value="{{state.fillOpacity}}" min="0" max="1" step="0.05"></range-picker>
-          </div>
-        {{/unless}}
-
-        {{#if fillAnimationOn}}
-          <fieldset class="tmac-anim-editor">
-            <legend>
-              Fill Color Animation
-              <button type="button" class="tmac-anim-toggle on" data-tmac-toggle-anim="fill" title="Disable animation">
-                <i class="fa-solid fa-xmark"></i>
-              </button>
-            </legend>
-            <div class="tmac-anim-preview" data-tmac-anim="fill"></div>
-          </fieldset>
-        {{/if}}
-
-        {{#if hasTexture}}
-          <div class="form-group">
-            <label>Pattern Texture</label>
-            <div class="form-fields">
-              <input type="text" name="fillTexture" value="{{state.fillTexture}}" placeholder="path/to/texture.png">
-              <button type="button" class="tmac-file-pick" data-target="fillTexture" title="Browse">
-                <i class="fa-solid fa-file-import"></i>
-              </button>
-            </div>
-          </div>
-
-          <div class="form-group">
-            <label>Texture Scale <span class="units">(%)</span></label>
-            <div class="form-fields">
-              <input type="number" name="fillTextureScaleX" value="{{state.fillTextureScale.x}}" min="1" step="1" placeholder="x">
-              <input type="number" name="fillTextureScaleY" value="{{state.fillTextureScale.y}}" min="1" step="1" placeholder="y">
-            </div>
-          </div>
-
-          <div class="form-group">
-            <label>Texture Rotation <span class="units">(°)</span></label>
-            <div class="form-fields">
-              <input type="number" name="fillTextureRotation" value="{{state.fillTextureRotation}}" step="5">
-              <label class="tmac-inline-label" data-tooltip="Add the template's direction to the pattern rotation.">With Template</label>
-              <input type="checkbox" name="fillTextureRotateWithTemplate" {{#if state.fillTextureRotateWithTemplate}}checked{{/if}}>
-            </div>
-          </div>
-
-          <div class="form-group tmac-row">
-            <label>Centered</label>
-            <input type="checkbox" name="fillTextureCentered" {{#if state.fillTextureCentered}}checked{{/if}}>
-            <label class="tmac-inline-label">Scale With Size</label>
-            <input type="checkbox" name="fillTextureScaleWithSize" {{#if state.fillTextureScaleWithSize}}checked{{/if}}>
-            <label class="tmac-inline-label" data-tooltip="Keep the texture's own colors instead of tinting it with the fill color.">Source Colors</label>
-            <input type="checkbox" name="fillTextureSourceColor" {{#if state.fillTextureSourceColor}}checked{{/if}}>
-            <label class="tmac-inline-label" data-tooltip="Draw the template over tokens instead of under them.">Above Tokens</label>
-            <input type="checkbox" name="aboveTokens" {{#if state.aboveTokens}}checked{{/if}}>
-          </div>
-
-          {{#unless textureOffsetAnimationOn}}
-            <div class="form-group">
-              <label>Texture Offset <span class="units">(px)</span></label>
-              <div class="form-fields">
-                <input type="number" name="fillTextureOffsetX" value="{{state.fillTextureOffset.x}}" step="1" placeholder="x">
-                <input type="number" name="fillTextureOffsetY" value="{{state.fillTextureOffset.y}}" step="1" placeholder="y">
-                {{#unless state.fillTextureCentered}}
-                  <button type="button" class="tmac-anim-toggle" data-tmac-toggle-anim="offset" title="Animate offset">
-                    <i class="fa-solid fa-wand-magic-sparkles"></i>
-                  </button>
-                {{/unless}}
-              </div>
-            </div>
-          {{/unless}}
-
-          {{#unless state.fillTextureCentered}}
-
-          {{#if textureOffsetAnimationOn}}
-            <fieldset class="tmac-anim-editor">
-              <legend>
-                Texture Offset Animation
-                <button type="button" class="tmac-anim-toggle on" data-tmac-toggle-anim="offset" title="Disable">
-                  <i class="fa-solid fa-xmark"></i>
-                </button>
-              </legend>
-              <div class="form-group">
-                <label>Speed <span class="units">(px/s)</span></label>
-                <div class="form-fields">
-                  <input type="number" name="fillTextureOffsetAnimationX" value="{{state.fillTextureOffsetAnimation.x}}" step="1" placeholder="x">
-                  <input type="number" name="fillTextureOffsetAnimationY" value="{{state.fillTextureOffsetAnimation.y}}" step="1" placeholder="y">
-                </div>
-              </div>
-            </fieldset>
-          {{/if}}
-          {{/unless}}
-        {{/if}}
-      </section>
-
-      <section data-tmac-pane="label">
         <div class="form-group">
-          <label>Center Label</label>
-          <textarea name="centerLabel" rows="2" placeholder="Text shown in the template center (Enter for line break)">{{state.centerLabel}}</textarea>
-          <p class="hint">Leave empty for no label.</p>
+          <label>Fill</label>
+          <div class="form-fields"><color-picker name="fillColorNative" value="{{state.fillColorNative}}"></color-picker></div>
         </div>
+        <div class="form-group">
+          <label>Texture</label>
+          <div class="form-fields">
+            <input type="text" name="textureNative" value="{{state.textureNative}}" placeholder="path/to/file.ext">
+            <button type="button" class="tmac-file-pick tmac-icon-btn" data-target="textureNative" data-tooltip="Browse"><i class="fa-solid fa-file-import"></i></button>
+          </div>
+        </div>
+      </fieldset>
+      {{/unless}}
+    </section>
+    {{/if}}
 
-        <fieldset>
-          <legend><i class="fa-solid fa-font"></i> Text</legend>
-          <div class="form-group">
-            <label>Font</label>
-            <div class="form-fields">
-              <select name="font">
-                {{#each fontOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
-              </select>
-            </div>
-          </div>
-          <div class="form-group">
-            <label>Size <span class="units">(px)</span></label>
-            <div class="form-fields">
-              <input type="number" name="textSize" value="{{state.textSize}}" min="0" step="1" placeholder="{{defaultTextSize}}">
-            </div>
-            <p class="hint">Empty uses the world default ({{defaultTextSize}}).</p>
-          </div>
-          <div class="form-group">
-            <label>Color</label>
-            <div class="form-fields">
-              <color-picker name="textColor" value="{{state.textColor}}"></color-picker>
-            </div>
-          </div>
-          <div class="form-group">
-            <label>Opacity</label>
-            <range-picker name="textOpacity" value="{{state.textOpacity}}" min="0" max="1" step="0.05"></range-picker>
-          </div>
-        </fieldset>
+    <section data-tmac-pane="border">
+      {{#unless state.useCustomRender}}<div class="tmac-off-notice"><i class="fa-solid fa-moon"></i><span>Not drawn while Advanced Mode is off. Values are kept.</span><button type="button" data-tmac-turn-on>Turn on</button></div>{{/unless}}
+      <div class="form-group">
+        <label>Line</label>
+        <div class="form-fields">
+          <select name="lineType">{{#each lineTypes}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+        </div>
+      </div>
+      {{#if hasLine}}
+      <div class="form-group">
+        <label>Width</label>
+        <div class="form-fields tmac-pair"><input type="number" name="lineWidth" value="{{state.lineWidth}}" min="0.5" step="0.5"><span class="tmac-unit">px</span></div>
+      </div>
+      <div class="form-group">
+        <label>Outline Offset</label>
+        <div class="form-fields tmac-pair"><input type="number" name="radiusOffset" value="{{state.radiusOffset}}" step="1"><span class="tmac-unit">px</span></div>
+        <p class="hint">Grows (+) or shrinks (−) the drawn outline. Cells counted stay the same.</p>
+      </div>
+      {{#if isDashed}}
+      <div class="form-group">
+        <label>Dash</label>
+        <div class="form-fields tmac-pair">
+          <input type="number" name="lineDashSize" value="{{state.lineDashSize}}" min="1" step="1"><span class="tmac-unit">px</span>
+          <span class="tmac-affix">Gap</span><input type="number" name="lineGapSize" value="{{state.lineGapSize}}" min="1" step="1"><span class="tmac-unit">px</span>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Scroll Speed</label>
+        <div class="form-fields tmac-pair"><input type="number" name="lineDashOffsetAnimation" value="{{state.lineDashOffsetAnimation}}" step="1"><span class="tmac-unit">px/s</span></div>
+        <p class="hint">Negative scrolls backward. 0 = still.</p>
+      </div>
+      {{/if}}
+      <div class="form-group">
+        <label>Color</label>
+        <div class="form-fields">
+          <span class="tmac-seg">
+            <button type="button" class="{{#unless lineAnimationOn}}on{{/unless}}" data-tmac-anim-set="line" data-tmac-anim-mode="fixed">Fixed</button>
+            <button type="button" class="{{#if lineAnimationOn}}on{{/if}}" data-tmac-anim-set="line" data-tmac-anim-mode="animated">Animated</button>
+          </span>
+        </div>
+      </div>
+      {{#if lineAnimationOn}}
+      <div class="tmac-anim-editor"><div class="tmac-anim-preview" data-tmac-anim="line"></div></div>
+      {{else}}
+      <div class="form-group">
+        <label></label>
+        <div class="form-fields tmac-color-alpha">
+          <color-picker name="lineColor" value="{{state.lineColor}}"></color-picker>
+          <range-picker name="lineOpacity" value="{{state.lineOpacity}}" min="0" max="1" step="0.05"></range-picker>
+        </div>
+      </div>
+      {{/if}}
+      {{/if}}
+    </section>
 
-        <fieldset>
-          <legend><i class="fa-solid fa-border-none"></i> Outline &amp; Shadow</legend>
-          <div class="form-group">
-            <label>Stroke <span class="units">(px)</span></label>
-            <div class="form-fields">
-              <input type="number" name="textStrokeThickness" value="{{state.textStrokeThickness}}" min="0" step="1">
-              <color-picker name="textStrokeColor" value="{{state.textStrokeColor}}"></color-picker>
-            </div>
-            <p class="hint">Empty color picks black or white against the text color.</p>
+    <section data-tmac-pane="fill">
+      {{#unless state.useCustomRender}}<div class="tmac-off-notice"><i class="fa-solid fa-moon"></i><span>Not drawn while Advanced Mode is off. Values are kept.</span><button type="button" data-tmac-turn-on>Turn on</button></div>{{/unless}}
+      <div class="form-group">
+        <label>Fill</label>
+        <div class="form-fields">
+          <select name="fillType">{{#each fillTypes}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+        </div>
+      </div>
+      {{#if hasFill}}
+      <div class="form-group">
+        <label>Color</label>
+        <div class="form-fields">
+          <span class="tmac-seg">
+            <button type="button" class="{{#unless fillAnimationOn}}on{{/unless}}" data-tmac-anim-set="fill" data-tmac-anim-mode="fixed">Fixed</button>
+            <button type="button" class="{{#if fillAnimationOn}}on{{/if}}" data-tmac-anim-set="fill" data-tmac-anim-mode="animated">Animated</button>
+          </span>
+        </div>
+      </div>
+      {{#if fillAnimationOn}}
+      <div class="tmac-anim-editor"><div class="tmac-anim-preview" data-tmac-anim="fill"></div></div>
+      {{else}}
+      <div class="form-group">
+        <label></label>
+        <div class="form-fields tmac-color-alpha">
+          <color-picker name="fillColor" value="{{state.fillColor}}"></color-picker>
+          <range-picker name="fillOpacity" value="{{state.fillOpacity}}" min="0" max="1" step="0.05"></range-picker>
+        </div>
+      </div>
+      {{/if}}
+      <div class="form-group">
+        <label>Layer</label>
+        <div class="form-fields tmac-check"><input type="checkbox" name="aboveTokens" {{#if state.aboveTokens}}checked{{/if}}><span>Draw above tokens</span></div>
+      </div>
+      {{/if}}
+      {{#if hasTexture}}
+      <fieldset class="tmac-group">
+        <legend>Pattern</legend>
+        <div class="form-group">
+          <label>Texture</label>
+          <div class="form-fields">
+            <input type="text" name="fillTexture" value="{{state.fillTexture}}" placeholder="path/to/texture.png">
+            <button type="button" class="tmac-file-pick tmac-icon-btn" data-target="fillTexture" data-tooltip="Browse"><i class="fa-solid fa-file-import"></i></button>
           </div>
-          <div class="form-group">
-            <label>Shadow <span class="units">(blur)</span></label>
-            <div class="form-fields">
-              <input type="number" name="textShadowAmount" value="{{state.textShadowAmount}}" min="0" step="1">
-              <color-picker name="textShadowColor" value="{{state.textShadowColor}}"></color-picker>
-            </div>
+        </div>
+        <div class="form-group">
+          <label>Scale</label>
+          <div class="form-fields tmac-pair">
+            <input type="number" name="fillTextureScaleX" value="{{state.fillTextureScale.x}}" min="1" step="1"><span class="tmac-unit">% x</span>
+            <span class="tmac-affix"></span><input type="number" name="fillTextureScaleY" value="{{state.fillTextureScale.y}}" min="1" step="1"><span class="tmac-unit">% y</span>
           </div>
-          <div class="form-group">
-            <label>Shadow Opacity</label>
-            <range-picker name="textShadowOpacity" value="{{state.textShadowOpacity}}" min="0" max="1" step="0.05"></range-picker>
+        </div>
+        <div class="form-group">
+          <label>Rotation</label>
+          <div class="form-fields tmac-pair">
+            <input type="number" name="fillTextureRotation" value="{{state.fillTextureRotation}}" step="5"><span class="tmac-unit">°</span>
+            <span class="tmac-affix"></span><label class="tmac-check tmac-pair-wide"><input type="checkbox" name="fillTextureRotateWithTemplate" {{#if state.fillTextureRotateWithTemplate}}checked{{/if}}><span>+ template direction</span></label>
           </div>
-        </fieldset>
-      </section>
+        </div>
+        <div class="form-group">
+          <label>Options</label>
+          <div class="form-fields tmac-checks">
+            <label class="tmac-check"><input type="checkbox" name="fillTextureCentered" {{#if state.fillTextureCentered}}checked{{/if}}><span>Centered</span></label>
+            <label class="tmac-check"><input type="checkbox" name="fillTextureScaleWithSize" {{#if state.fillTextureScaleWithSize}}checked{{/if}}><span>Scale with size</span></label>
+            <label class="tmac-check" data-tooltip="Keep the texture's own colors instead of tinting it with the fill color."><input type="checkbox" name="fillTextureSourceColor" {{#if state.fillTextureSourceColor}}checked{{/if}}><span>Own colors</span></label>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Offset</label>
+          <div class="form-fields">
+            {{#if state.fillTextureCentered}}
+            <span class="tmac-unit">Centered textures do not scroll</span>
+            {{else}}
+            <span class="tmac-seg">
+              <button type="button" class="{{#unless textureOffsetAnimationOn}}on{{/unless}}" data-tmac-anim-set="offset" data-tmac-anim-mode="fixed">Fixed</button>
+              <button type="button" class="{{#if textureOffsetAnimationOn}}on{{/if}}" data-tmac-anim-set="offset" data-tmac-anim-mode="animated">Scrolling</button>
+            </span>
+            {{/if}}
+          </div>
+        </div>
+        {{#if offsetScrolling}}
+        <div class="form-group">
+          <label></label>
+          <div class="form-fields tmac-pair">
+            <input type="number" name="fillTextureOffsetAnimationX" value="{{state.fillTextureOffsetAnimation.x}}" step="1"><span class="tmac-unit">px/s x</span>
+            <span class="tmac-affix"></span><input type="number" name="fillTextureOffsetAnimationY" value="{{state.fillTextureOffsetAnimation.y}}" step="1"><span class="tmac-unit">px/s y</span>
+          </div>
+        </div>
+        {{else}}
+        <div class="form-group">
+          <label></label>
+          <div class="form-fields tmac-pair">
+            <input type="number" name="fillTextureOffsetX" value="{{state.fillTextureOffset.x}}" step="1"><span class="tmac-unit">px x</span>
+            <span class="tmac-affix"></span><input type="number" name="fillTextureOffsetY" value="{{state.fillTextureOffset.y}}" step="1"><span class="tmac-unit">px y</span>
+          </div>
+        </div>
+        {{/if}}
+      </fieldset>
+      {{/if}}
+    </section>
 
-      <section data-tmac-pane="misc">
+    {{#if showEffects}}
+    <section data-tmac-pane="effects">
+      {{#if tmfx.note}}<p class="tmac-tmfx-note"><i class="fa-solid {{tmfx.noteIcon}}"></i><span>{{tmfx.note}}</span></p>{{/if}}
+      <div class="form-group">
+        <label>Effect</label>
+        <div class="form-fields">
+          <select name="tmfxPreset">{{#each tmfx.options}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+          {{#if tmfx.canEdit}}<button type="button" class="tmac-icon-btn" data-tmac-tmfx-editor data-tooltip="Open the Token Magic filter editor"><i class="fa-solid fa-fire"></i></button>{{/if}}
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Tint</label>
+        <div class="form-fields"><color-picker name="tmfxTint" value="{{state.tmfxTint}}" class="{{#unless state.tmfxTint}}tmac-swatch-empty{{/unless}}"></color-picker></div>
+        <p class="hint">Empty = the preset's own colors.</p>
+      </div>
+      <div class="form-group">
+        <label>Opacity</label>
+        <div class="form-fields"><range-picker name="tmfxOpacity" value="{{state.tmfxOpacity}}" min="0" max="1" step="0.05"></range-picker></div>
+      </div>
+      {{#if tmfx.showTexture}}
+      <div class="form-group">
+        <label>Texture</label>
+        <div class="form-fields">
+          <input type="text" name="textureNative" value="{{state.textureNative}}" placeholder="path/to/file.ext">
+          <button type="button" class="tmac-file-pick tmac-icon-btn" data-target="textureNative" data-tooltip="Browse"><i class="fa-solid fa-file-import"></i></button>
+        </div>
+      </div>
+      {{/if}}
+      {{#each tmfx.hints}}<p class="tmac-tmfx-note"><i class="fa-solid {{icon}}"></i><span>{{text}}</span></p>{{/each}}
+    </section>
+    {{/if}}
+
+    <section data-tmac-pane="label">
+      <div class="form-group">
+        <label>Text</label>
+        <div class="form-fields"><textarea name="centerLabel" rows="2" placeholder="Shown at the template center">{{state.centerLabel}}</textarea></div>
+        <p class="hint">Empty = no label. Enter = line break.</p>
+      </div>
+      <fieldset class="tmac-group">
+        <legend>Font</legend>
+        <div class="form-group">
+          <label>Family</label>
+          <div class="form-fields"><select name="font">{{#each fontOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></div>
+        </div>
+        <div class="form-group">
+          <label>Size</label>
+          <div class="form-fields tmac-pair"><input type="number" name="textSize" value="{{state.textSize}}" min="0" step="1" placeholder="{{defaultTextSize}}"><span class="tmac-unit">px</span><span class="tmac-affix tmac-affix-note">empty = {{defaultTextSize}}</span></div>
+        </div>
+        <div class="form-group">
+          <label>Color</label>
+          <div class="form-fields tmac-color-alpha"><color-picker name="textColor" value="{{state.textColor}}"></color-picker><range-picker name="textOpacity" value="{{state.textOpacity}}" min="0" max="1" step="0.05"></range-picker></div>
+        </div>
+      </fieldset>
+      <fieldset class="tmac-group">
+        <legend>Outline &amp; Shadow</legend>
+        <div class="form-group">
+          <label>Stroke</label>
+          <div class="form-fields tmac-num-color"><input type="number" name="textStrokeThickness" value="{{state.textStrokeThickness}}" min="0" step="1"><span class="tmac-unit">px</span><color-picker name="textStrokeColor" value="{{state.textStrokeColor}}"></color-picker></div>
+          <p class="hint">Empty color = black or white, whichever reads better.</p>
+        </div>
+        <div class="form-group">
+          <label>Shadow</label>
+          <div class="form-fields tmac-num-color"><input type="number" name="textShadowAmount" value="{{state.textShadowAmount}}" min="0" step="1"><span class="tmac-unit">blur</span><color-picker name="textShadowColor" value="{{state.textShadowColor}}"></color-picker></div>
+        </div>
+        <div class="form-group">
+          <label>Shadow Opacity</label>
+          <div class="form-fields"><range-picker name="textShadowOpacity" value="{{state.textShadowOpacity}}" min="0" max="1" step="0.05"></range-picker></div>
+        </div>
+      </fieldset>
+    </section>
+
+    <section data-tmac-pane="rules">
+      <fieldset class="tmac-group">
+        <legend>Who Counts as Inside</legend>
         {{#if isCircle}}
-        <fieldset>
-          <legend><i class="fa-solid fa-circle-dot"></i> Inner Circle</legend>
-          <div class="form-group">
-            <label>Radius</label>
-            <div class="form-fields">
-              <input type="number" name="innerRadius" value="{{state.innerRadius}}" step="any" min="0" class="tmac-num-wide">
-              <span class="tmac-unit">gu (0 = no hole)</span>
-            </div>
-          </div>
-        </fieldset>
+        <div class="form-group">
+          <label>Inner Hole</label>
+          <div class="form-fields tmac-pair"><input type="number" name="innerRadius" value="{{state.innerRadius}}" step="any" min="0"><span class="tmac-unit">gu</span></div>
+          <p class="hint">0 = no hole.{{#unless state.useCustomRender}} The hole is drawn in Advanced Mode only.{{/unless}}</p>
+        </div>
         {{/if}}
-        <fieldset>
-          <legend><i class="fa-solid fa-layer-group"></i> Elevation Aware</legend>
-          <div class="form-group">
-            <label>Enable</label>
-            <input type="checkbox" name="elevationGated" {{#if state.elevationGated}}checked{{/if}}>
-            <p class="hint">Tokens outside the band aren't counted. THT cells blocked by solid terrain are culled.</p>
+        <div class="form-group">
+          <label>Elevation Band</label>
+          <div class="form-fields tmac-check"><input type="checkbox" name="elevationGated" {{#if state.elevationGated}}checked{{/if}}><span>Only tokens inside the band count</span></div>
+        </div>
+        <div class="form-group {{#unless state.elevationGated}}tmac-dim{{/unless}}">
+          <label>Band Height</label>
+          <div class="form-fields tmac-select-num">
+            <select name="elevationRangeManual"><option value="" {{#unless state.elevationRangeManual}}selected{{/unless}}>Template distance</option><option value="true" {{#if state.elevationRangeManual}}selected{{/if}}>Fixed height</option></select>
+            <input type="number" name="elevationRange" value="{{bandHeightShown}}" step="any" min="0" {{#unless state.elevationRangeManual}}disabled{{/unless}}><span class="tmac-unit">gu</span>
           </div>
-          <div class="form-group">
-            <label>Manual Height</label>
-            <input type="checkbox" name="elevationRangeManual" {{#if state.elevationRangeManual}}checked{{/if}}>
-            <p class="hint">Off: use template distance. On: use the value below.</p>
+          <p class="hint">THT cells inside solid terrain are left out{{#unless state.useCustomRender}} (drawn in Advanced Mode only){{/unless}}.</p>
+        </div>
+      </fieldset>
+      {{#if hasLancerAutomations}}
+      <fieldset class="tmac-group">
+        <legend>Lancer Automations</legend>
+        <div class="form-group">
+          <label>Movement Cost</label>
+          <div class="form-fields tmac-num-select">
+            <input type="number" name="movementPenalty" value="{{state.movementPenalty}}" step="any">
+            <select name="flatMovementPenalty"><option value="true" {{#if state.flatMovementPenalty}}selected{{/if}}>extra gu per hex</option><option value="" {{#unless state.flatMovementPenalty}}selected{{/unless}}>× movement cost</option></select>
           </div>
-          <div class="form-group">
-            <label>Height</label>
-            <div class="form-fields">
-              <input type="number" name="elevationRange" value="{{state.elevationRange}}" step="any" min="0" class="tmac-num-wide">
-              <span class="tmac-unit">gu (floor-rounded)</span>
-            </div>
-          </div>
-        </fieldset>
-        {{#if hasMovementRuler}}
-        <fieldset>
-          <legend><i class="fa-solid fa-shoe-prints"></i> Movement Penalty (Lancer Automations)</legend>
-          <div class="form-group">
-            <label>Penalty</label>
-            <div class="form-fields">
-              <input type="number" name="movementPenalty" value="{{state.movementPenalty}}" step="any" class="tmac-num-wide" {{#unless hasLancerAutomations}}disabled{{/unless}}>
-              <span class="tmac-unit">gu/hex or multiplier</span>
-            </div>
-          </div>
-          <div class="form-group">
-            <label>Flat</label>
-            <input type="checkbox" name="flatMovementPenalty" {{#if state.flatMovementPenalty}}checked{{/if}} {{#unless hasLancerAutomations}}disabled{{/unless}}>
-            <p class="hint">On: flat gu per hex. Off: multiplier on cost. Requires the Lancer Automations module.</p>
-          </div>
-        </fieldset>
-        {{/if}}
-        {{#if hasLancerAutomations}}
-        <fieldset>
-          <legend><i class="fa-solid fa-eye"></i> Line of Sight (Lancer Automations)</legend>
-          <div class="form-group">
-            <label>Interacts with LA line of sight</label>
-            <input type="checkbox" name="laLineOfSight" {{#if state.laLineOfSight}}checked{{/if}}>
-            <p class="hint">Off: the line-of-sight ruler ignores this template.</p>
-          </div>
-        </fieldset>
-        {{/if}}
-      </section>
+          <p class="hint">0 = normal terrain.</p>
+        </div>
+        <div class="form-group">
+          <label>Line of Sight</label>
+          <div class="form-fields tmac-check"><input type="checkbox" name="laLineOfSight" {{#if state.laLineOfSight}}checked{{/if}}><span>Blocks the LA line-of-sight ruler</span></div>
+        </div>
+      </fieldset>
+      {{/if}}
+    </section>
 
-      {{#if showMacros}}
-      <section data-tmac-pane="macros">
-        <ul class="tmac-action-list">
-          {{#each actionRows}}
-          <li class="tmac-action-item {{#if editing}}editing{{/if}}">
-            <header class="tmac-action-row">
-              <span class="tmac-action-trigger">{{trigger}}</span>
-              <i class="fa-solid {{icon}}"></i>
-              <span class="tmac-action-summary" title="{{summary}}">{{summary}}</span>
-              <button type="button" data-tmac-action-edit="{{id}}" title="{{#if editing}}Collapse{{else}}Edit{{/if}}">
-                <i class="fa-solid {{#if editing}}fa-chevron-up{{else}}fa-pen{{/if}}"></i>
-              </button>
-              <button type="button" data-tmac-action-duplicate="{{id}}" title="Duplicate"><i class="fa-solid fa-clone"></i></button>
-              <button type="button" data-tmac-action-remove="{{id}}" title="Delete"><i class="fa-solid fa-trash"></i></button>
-            </header>
-            {{#if editing}}
-            <div class="tmac-action-edit">
-              <div class="form-group">
-                <label>Trigger</label>
-                <select name="action_{{index}}_trigger">
-                  {{#each triggerOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
-                </select>
-              </div>
-              <div class="form-group">
-                <label>Action Type</label>
-                <select name="action_{{index}}_actionType" data-tmac-action-actiontype="{{id}}">
-                  {{#each actionTypeOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
-                </select>
-              </div>
-              <div class="form-group">
-                <label>Team Filter</label>
+    {{#if showMacros}}
+    <section data-tmac-pane="macros">
+      <ul class="tmac-action-list">
+        {{#each actionRows}}
+        <li class="tmac-action-item {{#if editing}}editing{{/if}}">
+          <header class="tmac-action-row">
+            <span class="tmac-action-trigger">{{triggerLabel}}</span>
+            <i class="fa-solid {{icon}} tmac-action-kind"></i>
+            <span class="tmac-action-summary" title="{{summary}}">{{summary}}</span>
+            <span class="tmac-action-filter">{{filterLabel}}</span>
+            <button type="button" class="tmac-icon-btn" data-tmac-action-edit="{{id}}" data-tooltip="{{#if editing}}Collapse{{else}}Edit{{/if}}"><i class="fa-solid {{#if editing}}fa-chevron-up{{else}}fa-pen{{/if}}"></i></button>
+            <button type="button" class="tmac-icon-btn" data-tmac-action-duplicate="{{id}}" data-tooltip="Duplicate"><i class="fa-solid fa-clone"></i></button>
+            <button type="button" class="tmac-icon-btn" data-tmac-action-remove="{{id}}" data-tooltip="Delete"><i class="fa-solid fa-trash"></i></button>
+          </header>
+          {{#if editing}}
+          <div class="tmac-action-edit">
+            <div class="form-group">
+              <label>When</label>
+              <div class="form-fields"><select name="action_{{index}}_trigger">{{#each triggerOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></div>
+              <p class="hint">{{triggerHint}}</p>
+            </div>
+            <div class="form-group">
+              <label>Who</label>
+              <div class="form-fields">
                 <select name="action_{{index}}_targetFilter">
                   {{#each targetFilterFlat}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
-                  {{#each targetFilterGroups}}
-                    <optgroup label="{{label}}">
-                      {{#each options}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
-                    </optgroup>
-                  {{/each}}
+                  {{#each targetFilterGroups}}<optgroup label="{{label}}">{{#each options}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</optgroup>{{/each}}
                 </select>
-                <p class="hint">Only tokens matching this filter trigger the action.</p>
               </div>
-
-              {{#if isCode}}
-                <div class="form-group">
-                  <label>Run as GM</label>
-                  <input type="checkbox" name="action_{{index}}_asGM" {{#if asGM}}checked{{/if}}>
-                </div>
-                <textarea name="action_{{index}}_code" rows="6" placeholder="// JavaScript code... (scope: template, scene, user, options)">{{code}}</textarea>
-              {{/if}}
-
-              {{#if isMacro}}
-                <div class="form-group">
-                  <label>Macro</label>
-                  <div class="form-fields">
-                    <input type="text" name="action_{{index}}_macroUuid" value="{{macroUuid}}" class="tmac-macro-input" data-tmac-action-macro="{{id}}" placeholder="Macro UUID, or drag & drop a Macro here">
-                  </div>
-                  <p class="hint">Drag a macro from the Macros directory onto the field.</p>
-                </div>
-              {{/if}}
-
-              {{#if isEffect}}
-                <div class="form-group">
-                  <label>Effect Mode</label>
-                  <select name="action_{{index}}_effectMode">
-                    {{#each effectModeOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
-                  </select>
-                </div>
-                <div class="form-group">
-                  <label>Status</label>
-                  <select name="action_{{index}}_effectName">
-                    {{#each statusOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
-                  </select>
-                  <p class="hint">Status condition applied to or removed from the contained token.</p>
-                </div>
-              {{/if}}
+            </div>
+            <div class="form-group">
+              <label>Do</label>
+              <div class="form-fields"><select name="action_{{index}}_actionType" data-tmac-action-actiontype="{{id}}">{{#each actionTypeOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></div>
+            </div>
+            {{#if isEffect}}
+            <div class="form-group">
+              <label>Status</label>
+              <div class="form-fields tmac-select-pair">
+                <select name="action_{{index}}_effectMode">{{#each effectModeOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+                <select name="action_{{index}}_effectName">{{#each statusOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+              </div>
             </div>
             {{/if}}
-          </li>
-          {{/each}}
-        </ul>
-        {{#unless actionRows.length}}
-          <p class="hint" style="text-align: center; padding: 12px;">No actions configured.</p>
-        {{/unless}}
-        <button type="button" class="tmac-action-add" data-tmac-action-add>
-          <i class="fa-solid fa-plus"></i> Add Action
-        </button>
-      </section>
-      {{/if}}
-
-    </div>
+            {{#if isMacro}}
+            <div class="form-group">
+              <label>Macro</label>
+              <div class="form-fields"><input type="text" name="action_{{index}}_macroUuid" value="{{macroUuid}}" class="tmac-macro-input" data-tmac-action-macro="{{id}}" placeholder="Drop a Macro here or paste its UUID"></div>
+            </div>
+            {{/if}}
+            {{#if isCode}}
+            <div class="form-group">
+              <label>Run as GM</label>
+              <div class="form-fields tmac-check"><input type="checkbox" name="action_{{index}}_asGM" {{#if asGM}}checked{{/if}}></div>
+            </div>
+            <textarea name="action_{{index}}_code" rows="7" class="tmac-code" placeholder="// scope: template, scene, user, options">{{code}}</textarea>
+            {{/if}}
+          </div>
+          {{/if}}
+        </li>
+        {{/each}}
+      </ul>
+      {{#unless actionRows.length}}<p class="tmac-empty">No actions yet.</p>{{/unless}}
+      <button type="button" class="tmac-action-add" data-tmac-action-add><i class="fa-solid fa-plus"></i> Add Action</button>
+    </section>
+    {{/if}}
   </div>
 
   <footer class="tmac-footer">
-    {{#if hasTerrainHeightTools}}
-    <button type="button" class="tmac-sheet-tht-style" title="Copy the style of a Terrain Height Tools terrain type"><i class="fa-solid fa-mountain"></i> From THT</button>
-    {{/if}}
-    {{#if isTemplateMode}}
-    <button type="button" class="tmac-sheet-save-preset" title="Save this template's style+macros as a library preset"><i class="fa-solid fa-bookmark"></i> Save as Preset</button>
-    <button type="button" class="tmac-sheet-save-spawn" title="Save this template as a spawnable library template"><i class="fa-solid fa-shapes"></i> Save as Template</button>
-    <button type="button" class="tmac-sheet-export" title="Export this template as JSON"><i class="fa-solid fa-file-export"></i> Export</button>
-    <button type="button" class="tmac-sheet-import" title="Import a template JSON"><i class="fa-solid fa-file-import"></i> Import</button>
-    {{/if}}
-    <button type="submit"><i class="fa-solid fa-save"></i> Save</button>
+    <div class="tmac-footer-group">
+      {{#if hasTerrainHeightTools}}<button type="button" class="tmac-sheet-tht-style" data-tooltip="Copy the style of a Terrain Height Tools terrain type"><i class="fa-solid fa-mountain"></i><span>THT Style</span></button>{{/if}}
+      {{#if isTemplateMode}}
+      <button type="button" class="tmac-sheet-save-preset" data-tooltip="Save this style and its actions as a library preset"><i class="fa-solid fa-bookmark"></i><span>Preset</span></button>
+      <button type="button" class="tmac-sheet-save-spawn" data-tooltip="Save this template to the spawn library"><i class="fa-solid fa-shapes"></i><span>Library</span></button>
+      <button type="button" class="tmac-sheet-export" data-tooltip="Copy this template as JSON"><i class="fa-solid fa-file-export"></i><span>Export</span></button>
+      <button type="button" class="tmac-sheet-import" data-tooltip="Paste a template JSON"><i class="fa-solid fa-file-import"></i><span>Import</span></button>
+      {{/if}}
+    </div>
+    <button type="submit" class="tmac-save"><i class="fa-solid fa-save"></i><span>Save</span></button>
   </footer>
 </div>
-

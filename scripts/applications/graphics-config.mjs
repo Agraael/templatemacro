@@ -2,9 +2,10 @@
 // Reused for per-template config, world defaults, and placement-time overrides.
 
 import { MODULE, LINE_TYPES, TRIGGERS } from "../constants.mjs";
-import { FILL_TYPES, DEFAULT_PATTERN_TEXTURE } from "../patternFill.mjs";
+import { FILL_TYPES, DEFAULT_PATTERN_TEXTURE, shouldUseCustomRender } from "../patternFill.mjs";
 import { buildPulseAnimation, hexToInt, sampleColorAnimation } from "../color-animation.mjs";
 import { easingFunctions } from "../easing.mjs";
+import { isTmfxActive, readTmfxEffect, tmfxPresetNames, tmfxPresetTexture, TMFX_CUSTOM, TMFX_NONE, TMFX_TEXTURE_DIR } from "../tmfx-compat.mjs";
 
 const EASING_BUTTONS = [
   { key: "linear",         label: "Linear",       svg: "M0,100 L100,0" },
@@ -25,21 +26,17 @@ function rgbaCss(n, alpha = 1) {
 
 const MODES = { TEMPLATE: "template", DEFAULTS: "defaults", PLACEMENT: "placement", ENTRY: "entry" };
 
+const SHOWN_KEYS = [
+  "t", "x", "y", "elevation", "sort", "direction", "angle", "distance", "width",
+  "borderColorNative", "fillColorNative", "textureNative", "hidden",
+  "tmfxPreset", "tmfxTint", "tmfxOpacity"
+];
+
 const ZONE_LABELS = {
   danger: "Dangerous Zone",
   status: "Status Zone",
   difficult: "Difficult Terrain"
 };
-
-const EASING_OPTIONS = [
-  { value: "linear", label: "Linear" },
-  { value: "easeInQuad", label: "Ease In Quad" },
-  { value: "easeOutQuad", label: "Ease Out Quad" },
-  { value: "easeInOutQuad", label: "Ease In/Out Quad" },
-  { value: "easeInCubic", label: "Ease In Cubic" },
-  { value: "easeOutCubic", label: "Ease Out Cubic" },
-  { value: "easeInOutCubic", label: "Ease In/Out Cubic" }
-];
 
 const ACTION_TYPES = { CODE: "code", MACRO: "macro", EFFECT: "effect" };
 
@@ -114,9 +111,11 @@ const DEFAULT_STATE = () => ({
   fillColorNative: "#0d0d0d",
   textureNative: "",
   hidden: false,
-  // TokenMagic FX native fields (non-advanced mode)
+  // TokenMagic FX fields
   tmfxPreset: "NOFX",
   tmfxTint: "",
+  tmfxOpacity: 1,
+  tmfxCustomCount: 0,
   attachedTokenId: "",
   // Rendering mode
   useCustomRender: false,
@@ -202,15 +201,17 @@ function readTemplateDoc(doc) {
   state.angle = doc.angle ?? 0;
   state.distance = doc.distance ?? 1;
   state.width = doc.width ?? 1;
-  state.borderColorNative = doc.borderColor ?? "#000000";
-  state.fillColorNative = doc.fillColor ?? "#0d0d0d";
-  state.textureNative = doc.texture ?? "";
+  state.borderColorNative = doc._source.borderColor ?? "#000000";
+  state.fillColorNative = doc._source.fillColor ?? "#0d0d0d";
+  state.textureNative = doc._source.texture ?? "";
   state.hidden = !!doc.hidden;
-  const tmfxData = doc.getFlag("tokenmagic", "templateData") ?? {};
-  state.tmfxPreset = tmfxData.preset ?? "NOFX";
-  state.tmfxTint = typeof tmfxData.tint === "number" ? intToHex(tmfxData.tint) : (tmfxData.tint ?? "");
+  const tmfxEffect = readTmfxEffect(doc);
+  state.tmfxPreset = tmfxEffect.preset;
+  state.tmfxCustomCount = tmfxEffect.customCount;
+  state.tmfxTint = tmfxEffect.tint;
+  state.tmfxOpacity = tmfxEffect.opacity;
   state.attachedTokenId = flag("attachedTokenId", "");
-  state.useCustomRender = !!flag("useCustomRender", false);
+  state.useCustomRender = shouldUseCustomRender(doc);
   state.radiusOffset = flag("radiusOffset", 0);
   state.lineType = flag("lineType", LINE_TYPES.SOLID);
   state.lineWidth = flag("lineWidth", 2);
@@ -313,12 +314,36 @@ export class TemplatemacroGraphicsConfig extends HandlebarsApplicationMixin(Docu
       this.target = options.document;
     }
     this._formState = this._initState();
-    this._activeTab = this.mode === MODES.TEMPLATE ? "template" : "geometry";
+    this._activeTab = this.mode === MODES.TEMPLATE ? "template" : "border";
     this._editingActionId = null;
-    if (this.mode === MODES.TEMPLATE && this.target?.documentName === "MeasuredTemplate") {
-      this._saved = false;
-      this._originalSnapshot = this._captureDocSnapshot();
+    if (this._isTemplateDoc()) this._readFromDocument();
+  }
+
+  _isTemplateDoc() {
+    return this.mode === MODES.TEMPLATE && this.target?.documentName === "MeasuredTemplate";
+  }
+
+  _shownValues() {
+    return Object.fromEntries(SHOWN_KEYS.map(key => [key, this._formState[key]]));
+  }
+
+  _readFromDocument() {
+    this._formState = readTemplateDoc(this.target);
+    this._originalSnapshot = this._captureDocSnapshot();
+    this._saved = false;
+    this._shown = this._shownValues();
+  }
+
+  _syncTmfxFromDocument() {
+    const live = readTmfxEffect(this.target);
+    const state = this._formState;
+    const docValues = { tmfxPreset: live.preset, tmfxTint: live.tint, tmfxOpacity: live.opacity };
+    for (const [key, value] of Object.entries(docValues)) {
+      if (state[key] !== this._shown?.[key] || value === this._shown[key]) continue;
+      state[key] = value;
+      this._shown[key] = value;
     }
+    state.tmfxCustomCount = live.customCount;
   }
 
   // bypass doc-sheet defaults that assume a real document with .pack/.testUserPermission
@@ -332,7 +357,7 @@ export class TemplatemacroGraphicsConfig extends HandlebarsApplicationMixin(Docu
     return foundry.utils.deepClone({
       t: doc.t, x: doc.x, y: doc.y, elevation: doc.elevation, sort: doc.sort,
       direction: doc.direction, angle: doc.angle, distance: doc.distance, width: doc.width,
-      borderColor: doc.borderColor, fillColor: doc.fillColor, texture: doc.texture, hidden: doc.hidden,
+      borderColor: doc._source.borderColor, fillColor: doc._source.fillColor, texture: doc._source.texture, hidden: doc.hidden,
       tmacFlags: doc.flags?.templatemacro ?? {},
       tokenmagicFlags: doc.flags?.tokenmagic ?? null
     });
@@ -366,7 +391,11 @@ export class TemplatemacroGraphicsConfig extends HandlebarsApplicationMixin(Docu
     return `${z} Graphics`;
   }
 
-  async _prepareContext() {
+  async _prepareContext(options = {}) {
+    if (this._isTemplateDoc()) {
+      if (options.isFirstRender) this._readFromDocument();
+      else this._syncTmfxFromDocument();
+    }
     const s = this._formState;
     const showMacros = this.mode === MODES.TEMPLATE || this.mode === MODES.PLACEMENT || this.mode === MODES.ENTRY;
     const showTemplate = this.mode === MODES.TEMPLATE;
@@ -385,13 +414,10 @@ export class TemplatemacroGraphicsConfig extends HandlebarsApplicationMixin(Docu
       selected: t.id === s.attachedTokenId
     }));
     tokenOptions.unshift({ value: "", label: "None", selected: !s.attachedTokenId });
-    const hasTokenMagic = !!game.modules.get("tokenmagic")?.active;
-    const tmfxPresets = hasTokenMagic ? (window.TokenMagic?.getPresets?.("tmfx-template") ?? []) : [];
-    const tmfxPresetOptions = [{ value: "NOFX", label: "None", selected: (s.tmfxPreset ?? "NOFX") === "NOFX" }]
-      .concat(tmfxPresets.map(preset => ({ value: preset.name, label: preset.name, selected: preset.name === s.tmfxPreset })));
-    const lineEasing = s.lineColorAnimation?.easingFunc;
-    const fillEasing = s.fillColorAnimation?.easingFunc;
-    const triggerOptions = TRIGGERS.filter(t => t !== "never").map(t => ({ value: t, label: t }));
+    const hasTokenMagic = isTmfxActive();
+    const showEffects = hasTokenMagic && (this.mode === MODES.TEMPLATE || this.mode === MODES.ENTRY);
+    const triggerLabel = (trigger) => game.i18n.localize(`TEMPLATEMACRO.${trigger}`);
+    const triggerOptions = TRIGGERS.filter(trigger => trigger !== "never").map(trigger => ({ value: trigger, label: triggerLabel(trigger) }));
     const actionTypeOptions = [
       { value: ACTION_TYPES.CODE, label: "Code" },
       { value: ACTION_TYPES.MACRO, label: "Macro" },
@@ -414,17 +440,23 @@ export class TemplatemacroGraphicsConfig extends HandlebarsApplicationMixin(Docu
       for (const status of statusEffects)
         statusOptions.push({ ...status, selected: status.value === a.effectName });
       const firstCodeLine = (a.code ?? "").split("\n").map(line => line.trim()).find(Boolean) ?? "";
+      const effectVerb = a.effectMode === "remove" ? "Remove" : "Apply";
       const summary = a.actionType === ACTION_TYPES.CODE
         ? (firstCodeLine.slice(0, 60) || "(empty)")
         : a.actionType === ACTION_TYPES.MACRO
           ? (macroName || "(no macro)")
-          : (knownStatus?.label || a.effectName || "(no effect)");
+          : `${effectVerb} ${knownStatus?.label || a.effectName || "(no effect)"}`;
+      const filterValue = a.targetFilter ?? "ALL";
+      const filterOption = [..._filters.flat, ..._filters.groups.flatMap(group => group.options)].find(option => option.value === filterValue);
       return {
         statusOptions,
         index: i,
         ...a,
         icon: ACTION_ICON[a.actionType] ?? "fa-code",
         summary,
+        triggerLabel: triggerLabel(a.trigger),
+        triggerHint: game.i18n.localize(`TEMPLATEMACRO.${a.trigger}Desc`),
+        filterLabel: filterValue === "ALL" ? "" : (filterOption?.label ?? filterValue),
         editing: this._editingActionId === a.id,
         triggerOptions: triggerOptions.map(o => ({ ...o, selected: o.value === a.trigger })),
         actionTypeOptions: actionTypeOptions.map(o => ({ ...o, selected: o.value === a.actionType })),
@@ -456,11 +488,15 @@ export class TemplatemacroGraphicsConfig extends HandlebarsApplicationMixin(Docu
           selected: s.font === family
         }))
       ],
-      hasMovementRuler: !!game.modules.get("lancer-automations")?.active,
       hasLancerAutomations: !!game.modules.get("lancer-automations")?.active,
       hasTokenMagic,
-      tmfxPresetOptions,
+      showEffects,
+      tmfx: showEffects ? this._tmfxContext() : null,
       isCircle: s.t === "circle",
+      isCone: s.t === "cone",
+      isRay: s.t === "ray",
+      directionShown: Math.round((Number(s.direction) || 0) * 10) / 10,
+      bandHeightShown: s.elevationRangeManual ? s.elevationRange : (showTemplate ? s.distance : ""),
       templateTypes,
       tokenOptions,
       state: s,
@@ -475,15 +511,52 @@ export class TemplatemacroGraphicsConfig extends HandlebarsApplicationMixin(Docu
         { value: FILL_TYPES.SOLID, label: "Solid", selected: s.fillType === FILL_TYPES.SOLID },
         { value: FILL_TYPES.PATTERN, label: "Pattern", selected: s.fillType === FILL_TYPES.PATTERN }
       ],
-      lineEasings: EASING_OPTIONS.map(e => ({ ...e, selected: e.value === lineEasing })),
-      fillEasings: EASING_OPTIONS.map(e => ({ ...e, selected: e.value === fillEasing })),
       actionRows,
       lineAnimationOn: !!s.lineColorAnimation,
       fillAnimationOn: !!s.fillColorAnimation,
       textureOffsetAnimationOn: !!s.fillTextureOffsetAnimation,
+      offsetScrolling: !!s.fillTextureOffsetAnimation && !s.fillTextureCentered,
+      hasFill: s.fillType !== FILL_TYPES.NONE,
       hasTexture: s.fillType === FILL_TYPES.PATTERN,
       hasLine: s.lineType !== LINE_TYPES.NONE,
       isDashed: s.lineType === LINE_TYPES.DASHED
+    };
+  }
+
+  _tmfxContext() {
+    const state = this._formState;
+    const names = tmfxPresetNames();
+    const preset = state.tmfxPreset ?? TMFX_NONE;
+    const isTemplate = this.mode === MODES.TEMPLATE;
+    const options = [{ value: TMFX_NONE, label: "None", selected: preset === TMFX_NONE }];
+    if (preset === TMFX_CUSTOM)
+      options.push({ value: TMFX_CUSTOM, label: `Custom filters (${state.tmfxCustomCount || 1})`, selected: true });
+    else if (preset !== TMFX_NONE && !names.includes(preset))
+      options.push({ value: preset, label: `${preset} (missing)`, selected: true });
+    for (const name of names)
+      options.push({ value: name, label: name, selected: name === preset });
+
+    let note = "";
+    if (preset === TMFX_CUSTOM)
+      note = "Set in the Token Magic editor. Picking a preset here replaces them.";
+    else if (state.useCustomRender && preset !== TMFX_NONE)
+      note = "Drawn over the Advanced fill, on the whole shape. The hole and culled cells are not cut out.";
+
+    const hints = [];
+    if (isTemplate && !state.useCustomRender)
+      hints.push({ icon: "fa-image", text: "Texture: Template tab, Look." });
+    const isPreset = preset !== TMFX_NONE && preset !== TMFX_CUSTOM;
+    if (isTemplate && isPreset && !state.textureNative && !tmfxPresetTexture(preset))
+      hints.push({ icon: "fa-circle-info", text: "No texture: the effect only shows on the outline." });
+
+    return {
+      active: preset !== TMFX_NONE,
+      options,
+      note,
+      noteIcon: "fa-circle-info",
+      hints,
+      canEdit: isTemplate && game.user.isGM && !!window.TokenMagic?.filterEditor,
+      showTexture: isTemplate && state.useCustomRender
     };
   }
 
@@ -526,43 +599,42 @@ export class TemplatemacroGraphicsConfig extends HandlebarsApplicationMixin(Docu
       this.render();
     });
 
-    html.find("[data-tmac-toggle-anim='line']").on("click", () => {
+    html.find("[data-tmac-anim-set]").on("click", (ev) => {
+      const { tmacAnimSet: which, tmacAnimMode: mode } = ev.currentTarget.dataset;
+      const animated = mode === "animated";
+      const key = which === "offset" ? "fillTextureOffsetAnimation" : this._animKey(which);
+      if (!!this._formState[key] === animated) return;
       this._snapshot(html);
-      this._formState.lineColorAnimation = this._formState.lineColorAnimation
-        ? null
-        : buildPulseAnimation(this._formState.lineColor, this._formState.lineOpacity, 2500);
+      const state = this._formState;
+      if (!animated) state[key] = null;
+      else if (which === "line") state[key] = buildPulseAnimation(state.lineColor, state.lineOpacity, 2500);
+      else if (which === "fill") state[key] = buildPulseAnimation(state.fillColor, state.fillOpacity, 2500);
+      else state[key] = { x: 30, y: 0 };
       this.render();
+      this._scheduleLiveApply();
     });
-    html.find("[data-tmac-toggle-anim='fill']").on("click", () => {
+
+    html.find("[data-tmac-turn-on]").on("click", (ev) => {
+      ev.preventDefault();
       this._snapshot(html);
-      this._formState.fillColorAnimation = this._formState.fillColorAnimation
-        ? null
-        : buildPulseAnimation(this._formState.fillColor, this._formState.fillOpacity, 2500);
+      this._formState.useCustomRender = true;
       this.render();
+      this._scheduleLiveApply();
     });
-    html.find("[data-tmac-toggle-anim='offset']").on("click", () => {
+
+    html.find("select[name='t'], select[name='tmfxPreset'], input[name='elevationGated'], select[name='elevationRangeManual']").on("change", () => {
       this._snapshot(html);
-      this._formState.fillTextureOffsetAnimation = this._formState.fillTextureOffsetAnimation ? null : { x: 30, y: 0 };
       this.render();
     });
 
-    html.find("[data-tmac-add-kf]").on("click", (ev) => {
-      this._snapshot(html);
-      const which = ev.currentTarget.dataset.tmacAddKf;
-      const anim = this._formState[which];
-      if (!anim) return;
-      const last = anim.keyframes.at(-1);
-      anim.keyframes.push({ color: last.color, alpha: last.alpha, position: Math.min(1, last.position + 0.1) });
-      this.render();
+    html.find("color-picker[name='tmfxTint']").on("change", (ev) => {
+      ev.currentTarget.classList.toggle("tmac-swatch-empty", !ev.currentTarget.value);
     });
-    html.find("[data-tmac-remove-kf]").on("click", (ev) => {
-      this._snapshot(html);
-      const which = ev.currentTarget.dataset.tmacRemoveKf;
-      const idx = Number(ev.currentTarget.dataset.tmacKfIndex);
-      const anim = this._formState[which];
-      if (!anim || anim.keyframes.length <= 1) return;
-      anim.keyframes.splice(idx, 1);
-      this.render();
+
+    html.find("[data-tmac-tmfx-editor]").on("click", (ev) => {
+      ev.preventDefault();
+      if (this.mode === MODES.TEMPLATE && this.target?.id)
+        window.TokenMagic?.filterEditor?.(this.target);
     });
 
     html.find("[data-tmac-action-add]").on("click", () => {
@@ -594,7 +666,8 @@ export class TemplatemacroGraphicsConfig extends HandlebarsApplicationMixin(Docu
       const id = ev.currentTarget.dataset.tmacActionDuplicate;
       const src = this._formState.actions.find(a => a.id === id);
       if (!src) return;
-      const dup = makeAction({ ...src, id: undefined });
+      const { id: _sourceId, ...copy } = src;
+      const dup = makeAction(copy);
       this._formState.actions.push(dup);
       this._editingActionId = dup.id;
       this.render();
@@ -751,10 +824,12 @@ export class TemplatemacroGraphicsConfig extends HandlebarsApplicationMixin(Docu
       "fillTextureCentered", "fillTextureScaleWithSize", "fillTextureSourceColor", "aboveTokens",
       "centerLabel", "font", "textSize", "textColor", "textOpacity",
       "textStrokeThickness", "textStrokeColor", "textShadowAmount", "textShadowColor", "textShadowOpacity",
-      "movementPenalty", "flatMovementPenalty", "elevationGated", "elevationRangeManual", "elevationRange", "innerRadius", "laLineOfSight", "actions"
+      "movementPenalty", "flatMovementPenalty", "elevationGated", "elevationRangeManual", "elevationRange", "innerRadius", "laLineOfSight", "actions",
+      "tmfxPreset", "tmfxTint", "tmfxOpacity"
     ];
     const graphicsState = {};
     for (const k of KEYS) graphicsState[k] = s[k];
+    if (graphicsState.tmfxPreset === TMFX_CUSTOM) graphicsState.tmfxPreset = TMFX_NONE;
     return { graphicsState };
   }
 
@@ -914,31 +989,14 @@ export class TemplatemacroGraphicsConfig extends HandlebarsApplicationMixin(Docu
     this._livePending = setTimeout(() => {
       this._livePending = null;
       if (snapshot && this.element) this._snapshot($(this.element));
-      this._saveTemplate().catch(e => console.warn("templatemacro | live apply failed", e));
+      this._savePending = this._saveTemplate().catch(error => console.warn("templatemacro | live apply failed", error));
     }, 80);
-  }
-
-  // V2: refresh transform state from the doc when reopening (Foundry caches doc.sheet)
-  async _preFirstRender(_context, _options) {
-    if (this.mode !== MODES.TEMPLATE || this.target?.documentName !== "MeasuredTemplate") return;
-    const doc = this.target;
-    const s = this._formState;
-    s.t = doc.t ?? s.t;
-    s.x = doc.x ?? s.x;
-    s.y = doc.y ?? s.y;
-    s.elevation = doc.elevation ?? s.elevation;
-    s.sort = doc.sort ?? s.sort;
-    s.direction = doc.direction ?? s.direction;
-    s.angle = doc.angle ?? s.angle;
-    s.distance = doc.distance ?? s.distance;
-    s.width = doc.width ?? s.width;
-    this._originalSnapshot = this._captureDocSnapshot();
-    this._saved = false;
   }
 
   async _preClose() {
     this._stopAnimTracker?.();
     if (this._livePending) { clearTimeout(this._livePending); this._livePending = null; }
+    await this._savePending;
     if (this.mode === MODES.TEMPLATE && this._originalSnapshot && !this._saved) {
       try { await this._revertToSnapshot(); }
       catch (e) { console.warn("templatemacro | revert failed", e); }
@@ -947,16 +1005,39 @@ export class TemplatemacroGraphicsConfig extends HandlebarsApplicationMixin(Docu
 
   async _revertToSnapshot() {
     const snap = this._originalSnapshot;
-    if (!snap) return;
+    const doc = this.target;
+    if (!snap || !doc) return;
     // only roll back graphics + flag state. transform fields (x/y/elevation/distance/etc.) belong to
     // drag/scale interactions and must not be reverted by closing the sheet.
-    const update = {
-      borderColor: snap.borderColor, fillColor: snap.fillColor,
-      texture: snap.texture, hidden: snap.hidden,
-      "flags.templatemacro": snap.tmacFlags ?? {}
-    };
-    if (snap.tokenmagicFlags !== null) update["flags.tokenmagic"] = snap.tokenmagicFlags;
-    await this.target.update(update);
+    const update = {};
+    for (const key of ["borderColor", "fillColor", "texture", "hidden"])
+      if ((snap[key] ?? null) !== (doc._source[key] ?? null)) update[key] = snap[key];
+
+    const snapFlags = snap.tmacFlags ?? {};
+    const currentFlags = doc._source.flags?.[MODULE] ?? {};
+    if (!foundry.utils.objectsEqual(snapFlags, currentFlags)) {
+      update[`flags.${MODULE}`] = { ...snapFlags };
+      for (const key of Object.keys(currentFlags))
+        if (!(key in snapFlags)) update[`flags.${MODULE}.-=${key}`] = null;
+    }
+
+    const snapTmfx = snap.tokenmagicFlags;
+    const currentTmfx = doc._source.flags?.tokenmagic ?? null;
+    if (snapTmfx && !foundry.utils.objectsEqual(snapTmfx, currentTmfx ?? {})) {
+      const snapData = snapTmfx.templateData ?? {};
+      if (snapData.preset !== undefined || !snapTmfx.filters?.length) {
+        update["flags.tokenmagic.templateData"] = { ...snapData, preset: snapData.preset ?? TMFX_NONE, tint: snapData.tint ?? "" };
+      } else {
+        update["flags.tokenmagic.filters"] = snapTmfx.filters;
+        if (currentTmfx?.templateData?.preset !== undefined) update["flags.tokenmagic.templateData.-=preset"] = null;
+        if (snapData.opacity !== currentTmfx?.templateData?.opacity)
+          update["flags.tokenmagic.templateData.opacity"] = snapData.opacity ?? 1;
+      }
+    } else if (!snapTmfx && (currentTmfx?.filters?.length || (currentTmfx?.templateData?.preset ?? TMFX_NONE) !== TMFX_NONE)) {
+      update["flags.tokenmagic.templateData.preset"] = TMFX_NONE;
+    }
+
+    if (!foundry.utils.isEmpty(update)) await doc.update(update);
   }
 
   _animKey(which) {
@@ -1157,7 +1238,9 @@ export class TemplatemacroGraphicsConfig extends HandlebarsApplicationMixin(Docu
       s.y = num(fd.y, s.y);
       s.elevation = num(fd.elevation, s.elevation);
       s.sort = num(fd.sort, s.sort);
-      s.direction = num(fd.direction, s.direction);
+      const shownDirection = Math.round((Number(s.direction) || 0) * 10) / 10;
+      if (fd.direction !== undefined && fd.direction !== null && fd.direction !== "" && Number(fd.direction) !== shownDirection)
+        s.direction = Number(fd.direction);
       s.angle = num(fd.angle, s.angle);
       s.distance = num(fd.distance, s.distance);
       s.width = num(fd.width, s.width);
@@ -1165,13 +1248,16 @@ export class TemplatemacroGraphicsConfig extends HandlebarsApplicationMixin(Docu
       s.fillColorNative = str(fd.fillColorNative, s.fillColorNative);
       s.textureNative = str(fd.textureNative, s.textureNative);
       s.hidden = !!fd.hidden;
-      s.tmfxPreset = str(fd.tmfxPreset, s.tmfxPreset);
-      s.tmfxTint = str(fd.tmfxTint, s.tmfxTint);
       s.attachedTokenId = str(fd.attachedTokenId, s.attachedTokenId);
     }
     if (this.mode === MODES.ENTRY) {
       s.entryName = str(fd.entryName, s.entryName);
       s.entryIcon = str(fd.entryIcon, s.entryIcon);
+    }
+    if (this.mode === MODES.TEMPLATE || this.mode === MODES.ENTRY) {
+      s.tmfxPreset = str(fd.tmfxPreset, s.tmfxPreset);
+      s.tmfxTint = str(fd.tmfxTint, s.tmfxTint);
+      s.tmfxOpacity = num(fd.tmfxOpacity, s.tmfxOpacity);
     }
     if (fd.useCustomRender !== undefined) s.useCustomRender = !!fd.useCustomRender;
     s.radiusOffset = num(fd.radiusOffset, s.radiusOffset);
@@ -1195,11 +1281,8 @@ export class TemplatemacroGraphicsConfig extends HandlebarsApplicationMixin(Docu
       y: num(fd.fillTextureScaleY, s.fillTextureScale.y)
     };
     s.fillTextureRotation = num(fd.fillTextureRotation, s.fillTextureRotation);
-    s.fillTextureRotateWithTemplate = !!fd.fillTextureRotateWithTemplate;
-    s.fillTextureCentered = !!fd.fillTextureCentered;
-    s.aboveTokens = !!fd.aboveTokens;
-    s.fillTextureScaleWithSize = !!fd.fillTextureScaleWithSize;
-    s.fillTextureSourceColor = !!fd.fillTextureSourceColor;
+    for (const key of ["fillTextureRotateWithTemplate", "fillTextureCentered", "aboveTokens", "fillTextureScaleWithSize", "fillTextureSourceColor"])
+      if (fd[key] !== undefined) s[key] = !!fd[key];
     s.centerLabel = str(fd.centerLabel, s.centerLabel);
     s.font = str(fd.font, s.font);
     s.textSize = (fd.textSize === "" || fd.textSize === null || fd.textSize === undefined)
@@ -1213,23 +1296,17 @@ export class TemplatemacroGraphicsConfig extends HandlebarsApplicationMixin(Docu
     s.textShadowColor = str(fd.textShadowColor, s.textShadowColor);
     s.textShadowOpacity = num(fd.textShadowOpacity, s.textShadowOpacity);
     s.movementPenalty = num(fd.movementPenalty, s.movementPenalty);
-    s.flatMovementPenalty = !!fd.flatMovementPenalty;
+    if (fd.flatMovementPenalty !== undefined) s.flatMovementPenalty = !!fd.flatMovementPenalty;
     if (fd.elevationGated !== undefined) s.elevationGated = !!fd.elevationGated;
-    if (fd.elevationRangeManual !== undefined) s.elevationRangeManual = !!fd.elevationRangeManual;
+    if (fd.elevationRangeManual !== undefined) {
+      const manual = !!fd.elevationRangeManual;
+      if (manual && !s.elevationRangeManual && !(Number(s.elevationRange) > 0)) s.elevationRange = s.distance;
+      s.elevationRangeManual = manual;
+    }
     s.elevationRange = num(fd.elevationRange, s.elevationRange);
     s.innerRadius = num(fd.innerRadius, s.innerRadius);
     if (fd.laLineOfSight !== undefined) s.laLineOfSight = !!fd.laLineOfSight;
 
-    if (s.lineColorAnimation) {
-      s.lineColorAnimation.duration = num(fd.lineColorAnimationDuration, s.lineColorAnimation.duration);
-      s.lineColorAnimation.easingFunc = str(fd.lineColorAnimationEasing, s.lineColorAnimation.easingFunc);
-      this._mergeKeyframes(s.lineColorAnimation, fd, "line");
-    }
-    if (s.fillColorAnimation) {
-      s.fillColorAnimation.duration = num(fd.fillColorAnimationDuration, s.fillColorAnimation.duration);
-      s.fillColorAnimation.easingFunc = str(fd.fillColorAnimationEasing, s.fillColorAnimation.easingFunc);
-      this._mergeKeyframes(s.fillColorAnimation, fd, "fill");
-    }
     if (s.fillTextureOffsetAnimation) {
       s.fillTextureOffsetAnimation = {
         x: num(fd.fillTextureOffsetAnimationX, s.fillTextureOffsetAnimation.x),
@@ -1243,27 +1320,13 @@ export class TemplatemacroGraphicsConfig extends HandlebarsApplicationMixin(Docu
         a.trigger = str(fd[`action_${i}_trigger`], a.trigger);
         a.actionType = str(fd[`action_${i}_actionType`], a.actionType);
         a.targetFilter = str(fd[`action_${i}_targetFilter`], a.targetFilter ?? "ALL");
-        a.asGM = !!fd[`action_${i}_asGM`];
+        if (fd[`action_${i}_asGM`] !== undefined) a.asGM = !!fd[`action_${i}_asGM`];
         a.code = str(fd[`action_${i}_code`], a.code);
         a.macroUuid = str(fd[`action_${i}_macroUuid`], a.macroUuid);
         a.effectName = str(fd[`action_${i}_effectName`], a.effectName);
         a.effectMode = str(fd[`action_${i}_effectMode`], a.effectMode);
       }
     }
-  }
-
-  _mergeKeyframes(anim, fd, which) {
-    if (!anim.keyframes) return;
-    for (let i = 0; i < anim.keyframes.length; i++) {
-      const k = anim.keyframes[i];
-      const pos = fd[`${which}KfPosition_${i}`];
-      const col = fd[`${which}KfColor_${i}`];
-      const alpha = fd[`${which}KfAlpha_${i}`];
-      if (pos !== undefined && pos !== "") k.position = Number(pos);
-      if (col !== undefined && col !== null && col !== "") k.color = col;
-      if (alpha !== undefined && alpha !== "") k.alpha = Number(alpha);
-    }
-    anim.keyframes.sort((a, b) => a.position - b.position);
   }
 
   // V2 form handler (registered via DEFAULT_OPTIONS.form.handler)
@@ -1290,34 +1353,30 @@ export class TemplatemacroGraphicsConfig extends HandlebarsApplicationMixin(Docu
       "fillTextureCentered", "fillTextureScaleWithSize", "fillTextureSourceColor", "aboveTokens",
       "centerLabel", "font", "textSize", "textColor", "textOpacity",
       "textStrokeThickness", "textStrokeColor", "textShadowAmount", "textShadowColor", "textShadowOpacity",
-      "movementPenalty", "flatMovementPenalty", "elevationGated", "elevationRangeManual", "elevationRange", "innerRadius", "laLineOfSight", "actions"
+      "movementPenalty", "flatMovementPenalty", "elevationGated", "elevationRangeManual", "elevationRange", "innerRadius", "laLineOfSight", "actions",
+      "tmfxPreset", "tmfxTint", "tmfxOpacity"
     ];
     for (const k of GRAPHICS_KEYS) this.target.graphicsState[k] = s[k];
+    if (this.target.graphicsState.tmfxPreset === TMFX_CUSTOM) this.target.graphicsState.tmfxPreset = TMFX_NONE;
     this.onSubmit?.(this.target);
   }
 
   async _saveTemplate() {
     const s = this._formState;
-    const snap = this._originalSnapshot ?? {};
     const t = this.target;
-    const prevUseCustom = !!t.getFlag(MODULE, "useCustomRender");
-    // pick: if state matches snapshot, user didn't edit the field in the form; trust current doc value
-    const pick = (stateKey, docKey = stateKey) => (s[stateKey] === snap[docKey]) ? t[docKey] : s[stateKey];
-    const nativeUpdates = {
-      t: pick("t"),
-      x: pick("x"),
-      y: pick("y"),
-      elevation: pick("elevation"),
-      sort: pick("sort"),
-      direction: pick("direction"),
-      angle: pick("angle"),
-      distance: pick("distance"),
-      width: pick("width"),
-      borderColor: pick("borderColorNative", "borderColor"),
-      fillColor: pick("fillColorNative", "fillColor"),
-      texture: pick("textureNative", "texture"),
-      hidden: pick("hidden")
-    };
+    // pick: if state matches what the form last showed or sent, the user didn't edit the field; trust current doc value
+    const shown = this._shown ?? {};
+    const sent = this._shownValues();
+    const pick = (stateKey, docKey = stateKey) => (s[stateKey] === shown[stateKey]) ? t._source[docKey] : s[stateKey];
+    const nativeUpdates = {};
+    const nativeFields = [
+      ["t"], ["x"], ["y"], ["elevation"], ["sort"], ["direction"], ["angle"], ["distance"], ["width"],
+      ["borderColorNative", "borderColor"], ["fillColorNative", "fillColor"], ["textureNative", "texture"], ["hidden"]
+    ];
+    for (const [stateKey, docKey = stateKey] of nativeFields) {
+      const value = pick(stateKey, docKey);
+      if ((value ?? "") !== (t._source[docKey] ?? "")) nativeUpdates[docKey] = value;
+    }
     const flagUpdates = {
       attachedTokenId: s.attachedTokenId || null,
       useCustomRender: s.useCustomRender,
@@ -1388,26 +1447,38 @@ export class TemplatemacroGraphicsConfig extends HandlebarsApplicationMixin(Docu
       update[`flags.${MODULE}.-=movementPenalty`] = null;
       update[`flags.${MODULE}.-=flatMovementPenalty`] = null;
     }
-    if (s.useCustomRender && !prevUseCustom) {
-      update["flags.tokenmagic.templateData.opacity"] = 0;
-    }
-    if (game.modules.get("tokenmagic")?.active) {
-      update["flags.tokenmagic.templateData.preset"] = s.tmfxPreset || "NOFX";
-      update["flags.tokenmagic.templateData.tint"] = s.tmfxTint || "";
-      const tmfxOpacity = t.getFlag("tokenmagic", "templateData")?.opacity;
-      update["flags.tokenmagic.templateData.opacity"] = s.useCustomRender ? 0 : (tmfxOpacity > 0 ? tmfxOpacity : 1);
-      const TMFX_TEXTURE_DIR = "modules/tokenmagic/fx/assets/templates/";
-      const currentTexture = update.texture ?? "";
-      const isTmfxTexture = currentTexture.startsWith(TMFX_TEXTURE_DIR);
-      if (s.tmfxPreset && s.tmfxPreset !== "NOFX") {
-        const presetTexture = window.TokenMagic?._getPresetTemplateDefaultTexture?.(s.tmfxPreset);
-        if (presetTexture && (!currentTexture || isTmfxTexture)) update.texture = presetTexture;
-      } else if (isTmfxTexture) {
-        update.texture = "";
-      }
-    }
+    if (isTmfxActive()) this._addTmfxUpdate(update);
     // suppress auto-render: we wrote this update from the sheet, no need for Foundry to rerender us
     await this.target.update(update, { render: false });
+    this._shown = sent;
+  }
+
+  _addTmfxUpdate(update) {
+    const state = this._formState;
+    const doc = this.target;
+    const shown = this._shown ?? {};
+    const before = readTmfxEffect(doc);
+    const preset = state.tmfxPreset ?? TMFX_NONE;
+    const pickedPreset = preset !== shown.tmfxPreset && preset !== before.preset && preset !== TMFX_CUSTOM;
+    if (pickedPreset) update["flags.tokenmagic.templateData.preset"] = preset;
+    const tint = state.tmfxTint || "";
+    if (tint !== (shown.tmfxTint || "") && tint !== before.tint) update["flags.tokenmagic.templateData.tint"] = tint;
+    update[`flags.${MODULE}.tmfxOpacity`] = state.tmfxOpacity;
+    const hasEffect = (pickedPreset ? preset : before.preset) !== TMFX_NONE;
+    const opacity = state.useCustomRender && !hasEffect ? 0 : state.tmfxOpacity;
+    if (opacity !== doc.flags?.tokenmagic?.templateData?.opacity) update["flags.tokenmagic.templateData.opacity"] = opacity;
+    if (!pickedPreset) return;
+    const currentTexture = update.texture ?? doc._source.texture ?? "";
+    const isTmfxTexture = currentTexture.startsWith(TMFX_TEXTURE_DIR);
+    const presetTexture = tmfxPresetTexture(preset);
+    let texture = currentTexture;
+    if (presetTexture && (!currentTexture || isTmfxTexture)) texture = presetTexture;
+    else if (preset === TMFX_NONE && isTmfxTexture) texture = "";
+    if (texture === currentTexture) return;
+    update.texture = texture;
+    state.textureNative = texture;
+    const field = this.element?.querySelector?.('[name="textureNative"]');
+    if (field) field.value = texture;
   }
 
   async _saveDefaults() {

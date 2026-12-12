@@ -2,6 +2,7 @@ import { LINE_TYPES } from "./constants.mjs";
 import { sampleColorAnimation } from "./color-animation.mjs";
 import { drawDashedPolygon } from "./drawing.mjs";
 import { cellOccludedByTerrain, getTemplateElevationBand, isTemplateElevationGated } from "./elevation-cull.mjs";
+import { isTmfxActive, tmfxHasEffect, tmfxTemplateAlpha } from "./tmfx-compat.mjs";
 
 function _terrainCullFilterFor(templateDoc)
 {
@@ -75,6 +76,7 @@ function _mergeFingerprint(doc)
         lineOpacity: flag("lineOpacity", 0.5),
         lineDashSize: flag("lineDashSize", 15),
         lineGapSize: flag("lineGapSize", 10),
+        radiusOffset: flag("radiusOffset", 0),
         fillType: flag("fillType", 1),
         fillColor: flag("fillColor", doc.fillColor),
         fillOpacity: flag("fillOpacity", 0.25),
@@ -230,7 +232,7 @@ export function getCenterLabelStyle(templateDoc)
 function _refreshCenterLabel(template)
 {
     const ownLabel = template.document.getFlag(MODULE, "centerLabel") ?? "";
-    const useCustom = !!template.document.getFlag(MODULE, "useCustomRender");
+    const useCustom = shouldUseCustomRender(template.document);
     const fallback = game.settings.get(MODULE, "defaultCenterLabel") ?? "";
     // Default label only applies to Advanced-Mode templates; everything else stays blank when empty.
     const baseLabel = ownLabel || (useCustom ? fallback : "");
@@ -496,7 +498,7 @@ export function getPatternFillConfig(templateDoc)
         lineGapSize: flag("lineGapSize", 10) * gridScale,
         lineDashOffsetAnimation: flag("lineDashOffsetAnimation", 0),
         lineColorAnimation: flag("lineColorAnimation", null),
-        radiusOffset: flag("radiusOffset", 0),
+        radiusOffset: (Number(flag("radiusOffset", 0)) || 0) * gridScale,
         // legacy
         fillAnimation: flag("fillAnimation", false),
         fillAnimationSpeed: flag("fillAnimationSpeed", 0.5),
@@ -570,28 +572,9 @@ function drawSolidFallback(template, config)
             highlightLayer.endFill();
         }
         if (drawLine)
-        {
-            const gfx = _getBorderGfx(template);
-            if (gfx)
-            {
-                gfx.clear();
-                // Border gfx is a child of the template (local coords), so use the unshifted shape, not the world one.
-                const borderShape = template.shape;
-                if (config.lineType === LINE_TYPES.SOLID)
-                {
-                    gfx.lineStyle(config.lineWidth, lineColor, lineAlpha);
-                    gfx.drawShape(borderShape);
-                }
-                else if (config.lineType === LINE_TYPES.DASHED)
-                {
-                    _drawDashedShapeOutline(template, borderShape, config, lineColor, lineAlpha, template.id);
-                }
-            }
-        }
+            _drawShapeBorder(template, config, lineColor, lineAlpha);
         else
-        {
             _destroyBorderGfx(template);
-        }
         return;
     }
 
@@ -638,6 +621,11 @@ function _drawCellsBorder(template, cellShapes, config, lineColor, lineAlpha, te
     const ox = template.document.x ?? 0;
     const oy = template.document.y ?? 0;
     const isDashed = config.lineType === LINE_TYPES.DASHED;
+    if (config.radiusOffset)
+    {
+        _drawLoops(gfx, _offsetOutline(template, config.radiusOffset), config, lineColor, lineAlpha, templateId);
+        return;
+    }
     const edgeCount = new Map();
     const tally = (points) =>
     {
@@ -719,6 +707,115 @@ function _drawDashedShapeOutline(template, shape, config, lineColor, lineAlpha, 
     if (points.length)
     {
         drawDashedPolygon(gfx, points, { dashSize: config.lineDashSize, gapSize: config.lineGapSize, offset: dashOffset, closed: true });
+    }
+}
+
+const CLIPPER_SCALE = 100;
+
+function _offsetLoops(polygons, offset)
+{
+    if (!globalThis.ClipperLib || !polygons.length)
+        return polygons;
+    const toPath = (points) => points.map(point => ({ X: Math.round(point.x * CLIPPER_SCALE), Y: Math.round(point.y * CLIPPER_SCALE) }));
+    const clipper = new ClipperLib.Clipper();
+    clipper.AddPaths(polygons.map(toPath), ClipperLib.PolyType.ptSubject, true);
+    const union = new ClipperLib.Paths();
+    clipper.Execute(ClipperLib.ClipType.ctUnion, union, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero);
+    const offsetter = new ClipperLib.ClipperOffset(2, 0.25 * CLIPPER_SCALE);
+    offsetter.AddPaths(union, ClipperLib.JoinType.jtMiter, ClipperLib.EndType.etClosedPolygon);
+    const result = new ClipperLib.Paths();
+    offsetter.Execute(result, offset * CLIPPER_SCALE);
+    return result.map(path => path.map(point => ({ x: point.X / CLIPPER_SCALE, y: point.Y / CLIPPER_SCALE })));
+}
+
+const _offsetCache = new Map();
+
+function _offsetOutline(template, offset)
+{
+    const grid = canvas.grid;
+    const keep = _cellFilterFor(template.document);
+    const cells = [];
+    for (const { x, y } of template._getGridHighlightPositions?.() ?? [])
+    {
+        const cx = x + (grid.sizeX / 2);
+        const cy = y + (grid.sizeY / 2);
+        if (!keep || keep(cx, cy))
+            cells.push({ cx, cy });
+    }
+    const ox = template.document.x ?? 0;
+    const oy = template.document.y ?? 0;
+    const key = `${offset}|${ox},${oy}|${cells.map(cell => _cellKey(cell.cx, cell.cy)).join(";")}`;
+    const cached = _offsetCache.get(template.id);
+    if (cached?.key === key)
+        return cached.loops;
+    const polygons = cells.map(({ cx, cy }) =>
+    {
+        const points = grid.getShape();
+        for (const point of points) { point.x += cx; point.y += cy; }
+        return points;
+    });
+    const loops = _offsetLoops(polygons, offset).map(loop => loop.map(point => ({ x: point.x - ox, y: point.y - oy })));
+    _offsetCache.set(template.id, { key, loops });
+    return loops;
+}
+
+function _offsetShape(shape, offset)
+{
+    if (!offset || !shape)
+        return shape;
+    if (shape instanceof PIXI.Circle)
+        return new PIXI.Circle(shape.x, shape.y, Math.max(0, shape.radius + offset));
+    if (shape instanceof PIXI.Rectangle)
+        return new PIXI.Rectangle(shape.x - offset, shape.y - offset, Math.max(0, shape.width + (offset * 2)), Math.max(0, shape.height + (offset * 2)));
+    return shape;
+}
+
+function _polygonPoints(shape)
+{
+    const points = [];
+    for (let index = 0; index < shape.points.length; index += 2)
+        points.push({ x: shape.points[index], y: shape.points[index + 1] });
+    return points;
+}
+
+function _drawLoops(gfx, loops, config, lineColor, lineAlpha, templateId)
+{
+    gfx.lineStyle(config.lineWidth, lineColor, lineAlpha);
+    const dashOffset = getDashOffset(templateId);
+    for (const loop of loops)
+    {
+        if (loop.length < 2)
+            continue;
+        if (config.lineType === LINE_TYPES.DASHED)
+            drawDashedPolygon(gfx, loop, { dashSize: config.lineDashSize, gapSize: config.lineGapSize, offset: dashOffset, closed: true });
+        else
+            gfx.drawPolygon(loop.flatMap(point => [point.x, point.y]));
+    }
+}
+
+function _drawShapeBorder(template, config, lineColor, lineAlpha)
+{
+    const gfx = _getBorderGfx(template);
+    if (!gfx)
+        return;
+    gfx.clear();
+    // Border gfx is a child of the template (local coords), so use the unshifted shape, not the world one.
+    if (config.radiusOffset && template.shape instanceof PIXI.Polygon)
+    {
+        _drawLoops(gfx, _offsetLoops([_polygonPoints(template.shape)], config.radiusOffset), config, lineColor, lineAlpha, template.id);
+        return;
+    }
+    const borderShape = _offsetShape(template.shape, config.radiusOffset);
+    if (!borderShape)
+        return;
+    if (config.lineType === LINE_TYPES.SOLID)
+    {
+        gfx.lineStyle(config.lineWidth, lineColor, lineAlpha);
+        gfx.drawShape(borderShape);
+    }
+    else if (config.lineType === LINE_TYPES.DASHED)
+    {
+        _drawDashedShapeOutline(template, borderShape, config, lineColor, lineAlpha, template.id);
     }
 }
 
@@ -850,28 +947,9 @@ function highlightGridWithPattern(template)
             highlightLayer.endFill();
         }
         if (drawLine)
-        {
-            const gfx = _getBorderGfx(template);
-            if (gfx)
-            {
-                gfx.clear();
-                // Border gfx is a child of the template (local coords), so use the unshifted shape, not the world one.
-                const borderShape = template.shape;
-                if (config.lineType === LINE_TYPES.SOLID)
-                {
-                    gfx.lineStyle(config.lineWidth, lineColor, lineAlpha);
-                    gfx.drawShape(borderShape);
-                }
-                else if (config.lineType === LINE_TYPES.DASHED)
-                {
-                    _drawDashedShapeOutline(template, borderShape, config, lineColor, lineAlpha, template.id);
-                }
-            }
-        }
+            _drawShapeBorder(template, config, lineColor, lineAlpha);
         else
-        {
             _destroyBorderGfx(template);
-        }
         return;
     }
 
@@ -919,6 +997,8 @@ function wrapHighlightGrid(wrapped, ...args)
         return;
     }
     _destroyBorderGfx(this);
+    _destroyAboveGfx(this);
+    _destroyCenterTexture(this);
     return wrapped.call(this, ...args);
 }
 
@@ -926,11 +1006,34 @@ const DEFAULT_CUSTOM_CONTROL_ICON = "modules/templatemacro/assets/holosphere.svg
 
 function _suppressNativeShape(template)
 {
-    if (!template?.template)
+    if (!template?.template || !template.document)
         return;
-    const useCustom = !!template.document?.getFlag(MODULE, "useCustomRender");
-    const tmfxOpacity = template.document?.getFlag("tokenmagic", "templateData")?.opacity;
-    template.template.alpha = useCustom ? 0 : (tmfxOpacity > 0 ? tmfxOpacity : 1);
+    const doc = template.document;
+    const useCustom = shouldUseCustomRender(doc);
+    if (useCustom && !tmfxHasEffect(doc))
+    {
+        template.template.alpha = 0;
+        return;
+    }
+    template.template.alpha = tmfxTemplateAlpha(doc) * (doc.hidden ? 0.5 : 1);
+    if (useCustom)
+        _hideNativeOutline(template);
+}
+
+function _hideNativeOutline(template)
+{
+    const geometry = template.template?.geometry;
+    if (!geometry?.graphicsData?.length)
+        return;
+    const keepShapeLine = !template.texture;
+    for (const data of geometry.graphicsData)
+    {
+        const isShape = data.shape === template.shape;
+        data.lineStyle.visible = keepShapeLine && isShape;
+        if (!isShape)
+            data.fillStyle.visible = false;
+    }
+    geometry.invalidate();
 }
 
 function _getBorderGfx(template)
@@ -1073,15 +1176,17 @@ function _drawCenteredTexture(template, texture, config, shapes, tint, alpha)
     sprite.visible = true;
 }
 
-async function _applyCustomControlIcon(template)
+async function _applyCustomControlIcon(template, { restore = false } = {})
 {
     if (!template?.controlIcon)
         return;
-    if (!template.document.getFlag(MODULE, "useCustomRender"))
+    const useCustom = shouldUseCustomRender(template.document);
+    if (!useCustom && !restore)
         return;
     const entryIcon = template.document.getFlag(MODULE, "libraryEntryIcon") || "";
     // FA classes can't drive a PIXI sprite, fall back when the entry icon is one
-    const path = (entryIcon && !entryIcon.startsWith("fa-")) ? entryIcon : DEFAULT_CUSTOM_CONTROL_ICON;
+    const customPath = (entryIcon && !entryIcon.startsWith("fa-")) ? entryIcon : DEFAULT_CUSTOM_CONTROL_ICON;
+    const path = useCustom ? customPath : CONFIG.controlIcons.template;
     const tex = textureCache.get(path) ?? await loadTexture(path);
     if (tex)
         textureCache.set(path, tex);
@@ -1109,6 +1214,7 @@ function _resyncTmfxFilters(template)
     }
     tm._clearImgFiltersByPlaceable(template);
     tm._singleLoadFilters(template);
+    _suppressNativeShape(template);
 }
 
 function _tmfxNeedsResync(template)
@@ -1129,7 +1235,7 @@ function _tmfxNeedsResync(template)
 function _scheduleTmfxResync(template, attempt = 0)
 {
     const id = template?.document?.id;
-    if (!id)
+    if (!id || template._original || template.isPreview)
         return;
     clearTimeout(_tmfxResyncTimers.get(id));
     _tmfxResyncTimers.set(id, setTimeout(() =>
@@ -1155,13 +1261,13 @@ export function registerPatternFillHooks()
         const originalHighlightGrid = MeasuredTemplate.prototype.highlightGrid;
         MeasuredTemplate.prototype.highlightGrid = function(...args)
         {
-            return shouldUseCustomRender(this.document) ? highlightGridWithPattern(this) : originalHighlightGrid.call(this, ...args);
+            return wrapHighlightGrid.call(this, originalHighlightGrid, ...args);
         };
     }
 
     Hooks.on("updateMeasuredTemplate", (doc, changes) =>
     {
-        if (changes.flags?.templatemacro || "x" in changes || "y" in changes || "distance" in changes
+        if (changes.flags?.templatemacro || changes.flags?.tokenmagic || "x" in changes || "y" in changes || "distance" in changes
         || "direction" in changes || "angle" in changes || "width" in changes || "elevation" in changes)
         {
             const template = doc.object;
@@ -1170,10 +1276,14 @@ export function registerPatternFillHooks()
             const useCustomChanged = "useCustomRender" in (changes.flags?.templatemacro ?? {});
             setTimeout(() =>
             {
-                useCustomChanged ? template.draw() : template.refresh();
+                if (template.destroyed)
+                    return;
+                template.refresh();
+                if (useCustomChanged)
+                    _applyCustomControlIcon(template, { restore: true });
                 _refreshMergeSiblings(doc);
             }, 50);
-            if (game.modules.get("tokenmagic")?.active)
+            if (isTmfxActive())
                 _scheduleTmfxResync(template);
         }
     });
@@ -1185,6 +1295,7 @@ export function registerPatternFillHooks()
         clearTimeout(_tmfxResyncTimers.get(doc.id));
         _tmfxResyncTimers.delete(doc.id);
         _geometryCache.delete(doc.id);
+        _offsetCache.delete(doc.id);
         const state = animationState.get(doc.id);
         if (state)
         {
@@ -1227,7 +1338,10 @@ export function registerPatternFillHooks()
         _tmLabelLayer = null;
         centerLabelObjects.clear();
         _geometryCache.clear();
+        _offsetCache.clear();
         const templates = canvas.templates?.placeables ?? [];
+        for (const template of templates)
+            _suppressNativeShape(template);
         const texturesToLoad = new Set([DEFAULT_PATTERN_TEXTURE]);
 
         for (const template of templates)
