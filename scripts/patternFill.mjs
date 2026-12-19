@@ -1248,6 +1248,38 @@ function _scheduleTmfxResync(template, attempt = 0)
     }, 150));
 }
 
+function zoneCellPositions(template)
+{
+    const cells = template.document?.getFlag(MODULE, "cells");
+    if (!Array.isArray(cells) || !cells.length)
+        return null;
+
+    const grid = canvas.grid;
+    const anchor = template.document.getFlag(MODULE, "cellsAnchor");
+    const now = grid.getOffset({ x: template.document.x, y: template.document.y });
+    const moved = Array.isArray(anchor) && (anchor[0] !== now.i || anchor[1] !== now.j);
+
+    const shift = ([i, j]) =>
+    {
+        if (!moved)
+            return { i, j };
+        if (!grid.isHexagonal)
+            return { i: i + now.i - anchor[0], j: j + now.j - anchor[1] };
+
+        const from = grid.getCube({ i: anchor[0], j: anchor[1] });
+        const to = grid.getCube(now);
+        const cell = grid.getCube({ i, j });
+        return grid.getOffset({ q: cell.q + to.q - from.q, r: cell.r + to.r - from.r, s: cell.s + to.s - from.s });
+    };
+
+    return cells.map(cell => grid.getTopLeftPoint(shift(cell)));
+}
+
+function wrapGridHighlightPositions(wrapped, ...args)
+{
+    return zoneCellPositions(this) ?? wrapped.call(this, ...args);
+}
+
 export function registerPatternFillHooks()
 {
     preloadTextures();
@@ -1255,6 +1287,7 @@ export function registerPatternFillHooks()
     if (game.modules.get("lib-wrapper")?.active)
     {
         libWrapper.register(MODULE, "MeasuredTemplate.prototype.highlightGrid", wrapHighlightGrid, "MIXED");
+        libWrapper.register(MODULE, "MeasuredTemplate.prototype._getGridHighlightPositions", wrapGridHighlightPositions, "MIXED");
     }
     else
     {
@@ -1262,6 +1295,12 @@ export function registerPatternFillHooks()
         MeasuredTemplate.prototype.highlightGrid = function(...args)
         {
             return wrapHighlightGrid.call(this, originalHighlightGrid, ...args);
+        };
+
+        const originalHighlightPositions = MeasuredTemplate.prototype._getGridHighlightPositions;
+        MeasuredTemplate.prototype._getGridHighlightPositions = function(...args)
+        {
+            return wrapGridHighlightPositions.call(this, originalHighlightPositions, ...args);
         };
     }
 

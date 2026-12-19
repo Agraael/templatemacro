@@ -367,9 +367,11 @@ export async function placeZone(options = {}, hooks = {})
         fillPulseSpeed = 1,
         centerLabel = "",
         elevation = 0,
+        direction = undefined,
         tmacGraphics = null
     } = _merged;
 
+    const aim = direction === undefined ? {} : { direction };
     const effFillColor = tmacGraphics?.fillColor ?? fillColor;
     const effBorderColor = tmacGraphics?.lineColor ?? borderColor;
 
@@ -403,7 +405,7 @@ export async function placeZone(options = {}, hooks = {})
             if (x !== undefined && y !== undefined)
             {
                 const baseData = templatePreview.document?.toObject() ?? {};
-                const [created] = await canvas.scene.createEmbeddedDocuments("MeasuredTemplate", [{ ...baseData, x, y, user: game.user.id }]);
+                const [created] = await canvas.scene.createEmbeddedDocuments("MeasuredTemplate", [{ ...baseData, x, y, ...aim, user: game.user.id }]);
                 template = created ?? null;
             }
             else
@@ -445,6 +447,7 @@ export async function placeZone(options = {}, hooks = {})
             user: game.user.id,
             x,
             y,
+            ...aim,
             elevation,
             distance: adjustedSize,
             fillColor: effFillColor,
